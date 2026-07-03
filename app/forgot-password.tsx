@@ -1,10 +1,10 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { requestPasswordReset, resetPassword } from "@/lib/api/services/auth.service";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 type Phase = "request" | "reset";
 
@@ -20,14 +20,19 @@ export default function ForgotPasswordScreen() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const newPasswordRef = useRef<TextInput>(null);
+  const confirmPasswordRef = useRef<TextInput>(null);
 
   const isSmallScreen = width < 480;
 
   const handleSendCode = async () => {
     if (!phone.trim()) {
-      Alert.alert("Missing Information", "Please enter your phone number.");
+      setErrors({ phone: "Phone number is required" });
       return;
     }
+    setErrors({});
 
     setLoading(true);
     try {
@@ -42,18 +47,16 @@ export default function ForgotPasswordScreen() {
   };
 
   const handleResetPassword = async () => {
-    if (!code.trim()) {
-      Alert.alert("Missing Information", "Please enter the reset code sent to your phone.");
+    const newErrors: Record<string, string> = {};
+    if (!code.trim()) newErrors.code = "Enter the reset code sent to your phone";
+    if (newPassword.length < 6) newErrors.newPassword = "Password must be at least 6 characters";
+    if (newPassword !== confirmPassword) newErrors.confirmPassword = "Passwords do not match";
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
       return;
     }
-    if (newPassword.length < 6) {
-      Alert.alert("Invalid Password", "Password must be at least 6 characters.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      Alert.alert("Password Mismatch", "Passwords do not match.");
-      return;
-    }
+    setErrors({});
 
     setLoading(true);
     try {
@@ -76,11 +79,23 @@ export default function ForgotPasswordScreen() {
       flexGrow: 1,
       justifyContent: "center",
       paddingHorizontal: isSmallScreen ? 16 : 24,
-      paddingVertical: 32,
+      paddingVertical: 24,
     },
     header: {
       alignItems: "center",
       marginBottom: 32,
+    },
+    logoContainer: {
+      width: isSmallScreen ? 60 : 80,
+      height: isSmallScreen ? 60 : 80,
+      borderRadius: isSmallScreen ? 30 : 40,
+      backgroundColor: colors.primary,
+      justifyContent: "center",
+      alignItems: "center",
+      marginBottom: 16,
+    },
+    logo: {
+      fontSize: isSmallScreen ? 32 : 40,
     },
     title: {
       fontSize: isSmallScreen ? 24 : 28,
@@ -113,7 +128,10 @@ export default function ForgotPasswordScreen() {
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 12,
-      height: isSmallScreen ? 44 : 48,
+      minHeight: isSmallScreen ? 44 : 48,
+    },
+    inputWrapperError: {
+      borderColor: colors.error,
     },
     inputIcon: {
       marginRight: 8,
@@ -123,16 +141,27 @@ export default function ForgotPasswordScreen() {
       color: colors.foreground,
       fontSize: isSmallScreen ? 14 : 15,
       fontWeight: "500",
+      paddingVertical: 10,
     },
     eyeIcon: {
-      padding: 8,
+      padding: 12,
+      marginRight: -12,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    errorText: {
+      fontSize: isSmallScreen ? 11 : 12,
+      color: colors.error,
+      marginTop: 4,
     },
     button: {
       backgroundColor: colors.primary,
       borderRadius: 12,
-      height: isSmallScreen ? 48 : 52,
+      minHeight: isSmallScreen ? 48 : 52,
+      flexDirection: "row",
       justifyContent: "center",
       alignItems: "center",
+      gap: 8,
       marginBottom: 16,
     },
     buttonDisabled: {
@@ -147,7 +176,8 @@ export default function ForgotPasswordScreen() {
       fontSize: isSmallScreen ? 12 : 13,
       color: colors.muted,
       textAlign: "center",
-      marginTop: 16,
+      paddingVertical: 12,
+      marginTop: 4,
     },
     footerLink: {
       color: colors.primary,
@@ -163,10 +193,14 @@ export default function ForgotPasswordScreen() {
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {/* Header */}
           <View style={styles.header}>
+            <View style={styles.logoContainer}>
+              <Text style={styles.logo}>🚌</Text>
+            </View>
             <Text style={styles.title}>Forgot Password</Text>
             <Text style={styles.subtitle}>
               {phase === "request"
@@ -180,7 +214,7 @@ export default function ForgotPasswordScreen() {
               {/* Phone Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Phone Number</Text>
-                <View style={styles.inputWrapper}>
+                <View style={[styles.inputWrapper, errors.phone ? styles.inputWrapperError : null]}>
                   <MaterialIcons
                     name="phone"
                     size={20}
@@ -196,8 +230,13 @@ export default function ForgotPasswordScreen() {
                     editable={!loading}
                     keyboardType="phone-pad"
                     autoCapitalize="none"
+                    autoComplete="tel"
+                    textContentType="telephoneNumber"
+                    returnKeyType="done"
+                    onSubmitEditing={handleSendCode}
                   />
                 </View>
+                {errors.phone ? <Text style={styles.errorText}>{errors.phone}</Text> : null}
               </View>
             </View>
           ) : (
@@ -205,7 +244,7 @@ export default function ForgotPasswordScreen() {
               {/* Code Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Reset Code</Text>
-                <View style={styles.inputWrapper}>
+                <View style={[styles.inputWrapper, errors.code ? styles.inputWrapperError : null]}>
                   <MaterialIcons
                     name="sms"
                     size={20}
@@ -220,14 +259,21 @@ export default function ForgotPasswordScreen() {
                     onChangeText={setCode}
                     editable={!loading}
                     keyboardType="number-pad"
+                    autoCapitalize="none"
+                    autoComplete="one-time-code"
+                    textContentType="oneTimeCode"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => newPasswordRef.current?.focus()}
                   />
                 </View>
+                {errors.code ? <Text style={styles.errorText}>{errors.code}</Text> : null}
               </View>
 
               {/* New Password Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>New Password</Text>
-                <View style={styles.inputWrapper}>
+                <View style={[styles.inputWrapper, errors.newPassword ? styles.inputWrapperError : null]}>
                   <MaterialIcons
                     name="lock"
                     size={20}
@@ -235,6 +281,7 @@ export default function ForgotPasswordScreen() {
                     style={styles.inputIcon}
                   />
                   <TextInput
+                    ref={newPasswordRef}
                     style={styles.input}
                     placeholder="At least 6 characters"
                     placeholderTextColor={colors.muted}
@@ -242,10 +289,19 @@ export default function ForgotPasswordScreen() {
                     onChangeText={setNewPassword}
                     editable={!loading}
                     secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    textContentType="newPassword"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => confirmPasswordRef.current?.focus()}
                   />
                   <Pressable
                     onPress={() => setShowPassword(!showPassword)}
                     style={styles.eyeIcon}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? "Hide password" : "Show password"}
                   >
                     <MaterialIcons
                       name={showPassword ? "visibility" : "visibility-off"}
@@ -254,12 +310,13 @@ export default function ForgotPasswordScreen() {
                     />
                   </Pressable>
                 </View>
+                {errors.newPassword ? <Text style={styles.errorText}>{errors.newPassword}</Text> : null}
               </View>
 
               {/* Confirm Password Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Confirm New Password</Text>
-                <View style={styles.inputWrapper}>
+                <View style={[styles.inputWrapper, errors.confirmPassword ? styles.inputWrapperError : null]}>
                   <MaterialIcons
                     name="lock"
                     size={20}
@@ -267,6 +324,7 @@ export default function ForgotPasswordScreen() {
                     style={styles.inputIcon}
                   />
                   <TextInput
+                    ref={confirmPasswordRef}
                     style={styles.input}
                     placeholder="Confirm your new password"
                     placeholderTextColor={colors.muted}
@@ -274,10 +332,18 @@ export default function ForgotPasswordScreen() {
                     onChangeText={setConfirmPassword}
                     editable={!loading}
                     secureTextEntry={!showConfirmPassword}
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    textContentType="newPassword"
+                    returnKeyType="done"
+                    onSubmitEditing={handleResetPassword}
                   />
                   <Pressable
                     onPress={() => setShowConfirmPassword(!showConfirmPassword)}
                     style={styles.eyeIcon}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={showConfirmPassword ? "Hide password" : "Show password"}
                   >
                     <MaterialIcons
                       name={showConfirmPassword ? "visibility" : "visibility-off"}
@@ -286,6 +352,7 @@ export default function ForgotPasswordScreen() {
                     />
                   </Pressable>
                 </View>
+                {errors.confirmPassword ? <Text style={styles.errorText}>{errors.confirmPassword}</Text> : null}
               </View>
             </View>
           )}
@@ -296,17 +363,20 @@ export default function ForgotPasswordScreen() {
             onPress={phase === "request" ? handleSendCode : handleResetPassword}
             disabled={loading}
           >
-            <Text style={styles.buttonText}>
-              {loading
-                ? "Please wait..."
-                : phase === "request"
-                  ? "Send Reset Code"
-                  : "Reset Password"}
-            </Text>
+            {loading ? (
+              <>
+                <ActivityIndicator size="small" color={colors.background} />
+                <Text style={styles.buttonText}>Please wait...</Text>
+              </>
+            ) : (
+              <Text style={styles.buttonText}>
+                {phase === "request" ? "Send Reset Code" : "Reset Password"}
+              </Text>
+            )}
           </Pressable>
 
           {/* Back to Login */}
-          <Pressable onPress={() => router.replace("/login")}>
+          <Pressable onPress={() => router.replace("/login")} hitSlop={8}>
             <Text style={styles.footerText}>
               Remembered your password?{" "}
               <Text style={styles.footerLink}>Back to Login</Text>

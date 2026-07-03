@@ -1,10 +1,10 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export default function LoginScreen() {
   const colors = useColors();
@@ -15,14 +15,20 @@ export default function LoginScreen() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<{ phone?: string; password?: string }>({});
+  const passwordRef = useRef<TextInput>(null);
 
   const isSmallScreen = width < 480;
 
   const handleLogin = async () => {
-    if (!phone.trim() || !password) {
-      Alert.alert("Missing Information", "Please enter your phone number and password.");
+    const newErrors: { phone?: string; password?: string } = {};
+    if (!phone.trim()) newErrors.phone = "Phone number is required";
+    if (!password) newErrors.password = "Password is required";
+    if (newErrors.phone || newErrors.password) {
+      setErrors(newErrors);
       return;
     }
+    setErrors({});
 
     setLoading(true);
     try {
@@ -37,10 +43,6 @@ export default function LoginScreen() {
   };
 
   const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
     keyboardView: {
       flex: 1,
     },
@@ -48,7 +50,7 @@ export default function LoginScreen() {
       flexGrow: 1,
       justifyContent: "center",
       paddingHorizontal: isSmallScreen ? 16 : 24,
-      paddingVertical: 32,
+      paddingVertical: 24,
     },
     header: {
       alignItems: "center",
@@ -97,7 +99,10 @@ export default function LoginScreen() {
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 12,
-      height: isSmallScreen ? 44 : 48,
+      minHeight: isSmallScreen ? 44 : 48,
+    },
+    inputWrapperError: {
+      borderColor: colors.error,
     },
     inputIcon: {
       marginRight: 8,
@@ -107,16 +112,27 @@ export default function LoginScreen() {
       color: colors.foreground,
       fontSize: isSmallScreen ? 14 : 15,
       fontWeight: "500",
+      paddingVertical: 10,
     },
     eyeIcon: {
-      padding: 8,
+      padding: 12,
+      marginRight: -12,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    errorText: {
+      fontSize: isSmallScreen ? 11 : 12,
+      color: colors.error,
+      marginTop: 4,
     },
     loginButton: {
       backgroundColor: colors.primary,
       borderRadius: 12,
-      height: isSmallScreen ? 48 : 52,
+      minHeight: isSmallScreen ? 48 : 52,
+      flexDirection: "row",
       justifyContent: "center",
       alignItems: "center",
+      gap: 8,
       marginBottom: 16,
     },
     loginButtonDisabled: {
@@ -131,7 +147,8 @@ export default function LoginScreen() {
       fontSize: isSmallScreen ? 12 : 13,
       color: colors.muted,
       textAlign: "center",
-      marginTop: 16,
+      paddingVertical: 12,
+      marginTop: 4,
     },
     footerLink: {
       color: colors.primary,
@@ -139,7 +156,10 @@ export default function LoginScreen() {
     },
     forgotPasswordLink: {
       alignSelf: "flex-end",
-      marginBottom: 16,
+      paddingVertical: 12,
+      paddingHorizontal: 4,
+      marginBottom: 4,
+      marginTop: -8,
     },
     forgotPasswordText: {
       fontSize: isSmallScreen ? 12 : 13,
@@ -155,12 +175,13 @@ export default function LoginScreen() {
 
   return (
     <ScreenContainer containerClassName="bg-background">
-      <KeyboardAvoidingView 
+      <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={styles.keyboardView}
       >
-        <ScrollView 
+        <ScrollView
           contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {/* Header */}
@@ -177,7 +198,7 @@ export default function LoginScreen() {
             {/* Phone Input */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Phone Number</Text>
-              <View style={styles.inputWrapper}>
+              <View style={[styles.inputWrapper, errors.phone ? styles.inputWrapperError : null]}>
                 <MaterialIcons
                   name="phone"
                   size={20}
@@ -193,21 +214,28 @@ export default function LoginScreen() {
                   editable={!loading}
                   keyboardType="phone-pad"
                   autoCapitalize="none"
+                  autoComplete="tel"
+                  textContentType="telephoneNumber"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                 />
               </View>
+              {errors.phone ? <Text style={styles.errorText}>{errors.phone}</Text> : null}
             </View>
 
             {/* Password Input */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Password</Text>
-              <View style={styles.inputWrapper}>
-                <MaterialIcons 
-                  name="lock" 
-                  size={20} 
-                  color={colors.muted} 
+              <View style={[styles.inputWrapper, errors.password ? styles.inputWrapperError : null]}>
+                <MaterialIcons
+                  name="lock"
+                  size={20}
+                  color={colors.muted}
                   style={styles.inputIcon}
                 />
                 <TextInput
+                  ref={passwordRef}
                   style={styles.input}
                   placeholder="Enter your password"
                   placeholderTextColor={colors.muted}
@@ -215,24 +243,34 @@ export default function LoginScreen() {
                   onChangeText={setPassword}
                   editable={!loading}
                   secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoComplete="password"
+                  textContentType="password"
+                  returnKeyType="go"
+                  onSubmitEditing={handleLogin}
                 />
-                <Pressable 
+                <Pressable
                   onPress={() => setShowPassword(!showPassword)}
                   style={styles.eyeIcon}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? "Hide password" : "Show password"}
                 >
-                  <MaterialIcons 
-                    name={showPassword ? "visibility" : "visibility-off"} 
-                    size={20} 
+                  <MaterialIcons
+                    name={showPassword ? "visibility" : "visibility-off"}
+                    size={20}
                     color={colors.muted}
                   />
                 </Pressable>
               </View>
+              {errors.password ? <Text style={styles.errorText}>{errors.password}</Text> : null}
             </View>
 
             {/* Forgot Password Link */}
             <Pressable
               style={styles.forgotPasswordLink}
               onPress={() => router.push("/forgot-password")}
+              hitSlop={8}
             >
               <Text style={styles.forgotPasswordText}>Forgot password?</Text>
             </Pressable>
@@ -245,14 +283,17 @@ export default function LoginScreen() {
             disabled={loading}
           >
             {loading ? (
-              <Text style={styles.loadingText}>Logging in...</Text>
+              <>
+                <ActivityIndicator size="small" color={colors.background} />
+                <Text style={styles.loadingText}>Logging in...</Text>
+              </>
             ) : (
               <Text style={styles.loginButtonText}>Login</Text>
             )}
           </Pressable>
 
           {/* Footer */}
-          <Pressable onPress={() => router.push("/signup")}>
+          <Pressable onPress={() => router.push("/signup")} hitSlop={8}>
             <Text style={styles.footerText}>
               Don&apos;t have an account?{" "}
               <Text style={styles.footerLink}>Sign up</Text>

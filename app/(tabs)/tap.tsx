@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet, ActivityIndicator, Alert } from "react-native";
+import { View, Text, StyleSheet, ActivityIndicator, Alert, useWindowDimensions } from "react-native";
 import { useCallback, useEffect, useState } from "react";
 import QRCode from "react-native-qrcode-svg";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -31,6 +31,7 @@ function formatElapsed(sinceIso: string, now: number): string {
 
 export default function TapScreen() {
   const colors = useColors();
+  const { width } = useWindowDimensions();
   const user = useAuthStore((state) => state.user);
   const wallet = useWalletBalance();
   const { activeTrip, isLoading: tripLoading } = useActiveTrip({ poll: true });
@@ -87,12 +88,17 @@ export default function TapScreen() {
     }
   };
 
+  const isSmallScreen = width < 480;
+  const horizontalPadding = isSmallScreen ? 16 : 24;
+  const qrSize = Math.min(220, width - 120);
+
   const styles = StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: colors.background,
-      paddingHorizontal: 16,
-      paddingVertical: 24,
+      paddingHorizontal: horizontalPadding,
+      paddingTop: 24,
+      paddingBottom: 16,
       justifyContent: "space-between",
     },
     centerContent: {
@@ -103,14 +109,14 @@ export default function TapScreen() {
     qrCard: {
       backgroundColor: "#FFFFFF",
       borderRadius: 20,
-      padding: 24,
+      padding: isSmallScreen ? 20 : 24,
       alignItems: "center",
       borderWidth: 1,
       borderColor: colors.border,
     },
     qrExpired: {
-      width: 220,
-      height: 220,
+      width: qrSize,
+      height: qrSize,
       justifyContent: "center",
       alignItems: "center",
     },
@@ -171,6 +177,7 @@ export default function TapScreen() {
     },
     bottomButtons: {
       gap: 12,
+      paddingBottom: 8,
     },
   });
 
@@ -209,7 +216,7 @@ export default function TapScreen() {
                     <ActivityIndicator color={colors.primary} size="large" />
                   </View>
                 ) : token && !expired ? (
-                  <QRCode value={token} size={220} backgroundColor="#FFFFFF" color="#000000" />
+                  <QRCode value={token} size={qrSize} backgroundColor="#FFFFFF" color="#000000" />
                 ) : (
                   <View style={styles.qrExpired}>
                     <MaterialIcons name="timer-off" size={64} color={colors.muted} />

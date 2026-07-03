@@ -1,4 +1,13 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, RefreshControl } from "react-native";
+import {
+  ScrollView,
+  Text,
+  View,
+  StyleSheet,
+  Pressable,
+  useWindowDimensions,
+  RefreshControl,
+  ActivityIndicator,
+} from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useTrips } from "@/hooks/queries/use-trips";
@@ -19,6 +28,7 @@ export default function TripsScreen() {
 
   const isSmallScreen = width < 480;
   const isMediumScreen = width < 768;
+  const horizontalPadding = isSmallScreen ? 16 : 24;
 
   const trips = data?.content ?? [];
 
@@ -40,7 +50,7 @@ export default function TripsScreen() {
       backgroundColor: colors.background,
     },
     header: {
-      paddingHorizontal: isSmallScreen ? 12 : 16,
+      paddingHorizontal: horizontalPadding,
       paddingTop: 12,
       paddingBottom: 16,
       marginBottom: 8,
@@ -57,7 +67,7 @@ export default function TripsScreen() {
     },
     filterContainer: {
       flexDirection: "row",
-      paddingHorizontal: isSmallScreen ? 12 : 16,
+      paddingHorizontal: horizontalPadding,
       marginBottom: 16,
       gap: 8,
     },
@@ -68,6 +78,7 @@ export default function TripsScreen() {
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.surface,
+      justifyContent: "center",
     },
     filterButtonActive: {
       backgroundColor: colors.primary,
@@ -82,7 +93,7 @@ export default function TripsScreen() {
       color: colors.background,
     },
     tripsContainer: {
-      paddingHorizontal: isSmallScreen ? 12 : 16,
+      paddingHorizontal: horizontalPadding,
       paddingBottom: 24,
     },
     tripCard: {
@@ -145,7 +156,12 @@ export default function TripsScreen() {
       alignItems: "center",
       justifyContent: "center",
       paddingVertical: 48,
-      paddingHorizontal: 16,
+      paddingHorizontal: horizontalPadding,
+    },
+    loadingState: {
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 48,
     },
     emptyIcon: {
       marginBottom: 12,
@@ -163,7 +179,7 @@ export default function TripsScreen() {
     },
     statsContainer: {
       flexDirection: "row",
-      paddingHorizontal: isSmallScreen ? 12 : 16,
+      paddingHorizontal: horizontalPadding,
       marginBottom: 16,
       gap: 8,
     },
@@ -234,6 +250,8 @@ export default function TripsScreen() {
           <Pressable
             style={[styles.filterButton, filterType === "all" && styles.filterButtonActive]}
             onPress={() => setFilterType("all")}
+            hitSlop={{ top: 8, bottom: 8 }}
+            accessibilityRole="button"
           >
             <Text
               style={[
@@ -247,6 +265,8 @@ export default function TripsScreen() {
           <Pressable
             style={[styles.filterButton, filterType === "completed" && styles.filterButtonActive]}
             onPress={() => setFilterType("completed")}
+            hitSlop={{ top: 8, bottom: 8 }}
+            accessibilityRole="button"
           >
             <Text
               style={[
@@ -260,6 +280,8 @@ export default function TripsScreen() {
           <Pressable
             style={[styles.filterButton, filterType === "ongoing" && styles.filterButtonActive]}
             onPress={() => setFilterType("ongoing")}
+            hitSlop={{ top: 8, bottom: 8 }}
+            accessibilityRole="button"
           >
             <Text
               style={[
@@ -274,11 +296,8 @@ export default function TripsScreen() {
 
         {/* Trips List */}
         {isLoading ? (
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}>
-              <MaterialIcons name="directions-bus" size={48} color={colors.muted} />
-            </View>
-            <Text style={styles.emptyText}>Loading trips...</Text>
+          <View style={styles.loadingState}>
+            <ActivityIndicator size="large" color={colors.primary} />
           </View>
         ) : filteredTrips.length > 0 ? (
           <View style={styles.tripsContainer}>
@@ -295,7 +314,7 @@ export default function TripsScreen() {
                     />
                   </View>
                   <View style={styles.tripContent}>
-                    <Text style={styles.tripRoute}>
+                    <Text style={styles.tripRoute} numberOfLines={1} ellipsizeMode="tail">
                       {started.toLocaleDateString(undefined, {
                         year: "numeric",
                         month: "short",

@@ -7,6 +7,8 @@ import {
   Modal,
   Alert,
   ActivityIndicator,
+  RefreshControl,
+  useWindowDimensions,
 } from "react-native";
 import { useState } from "react";
 import { ScreenContainer } from "@/components/screen-container";
@@ -40,6 +42,17 @@ export default function WalletScreen() {
   const [showTopUpModal, setShowTopUpModal] = useState(false);
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [filterType, setFilterType] = useState<"all" | "trips" | "topups">("all");
+  const [refreshing, setRefreshing] = useState(false);
+  const { width } = useWindowDimensions();
+
+  const isSmallScreen = width < 480;
+  const horizontalPadding = isSmallScreen ? 16 : 24;
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([balanceQuery.refetch(), transactionsQuery.refetch()]);
+    setRefreshing(false);
+  };
 
   const transactions = transactionsQuery.data?.content ?? [];
   const filteredTransactions = transactions.filter((t) => {
@@ -73,8 +86,8 @@ export default function WalletScreen() {
     },
     walletCard: {
       borderRadius: 20,
-      padding: 24,
-      marginHorizontal: 16,
+      padding: isSmallScreen ? 20 : 24,
+      marginHorizontal: horizontalPadding,
       marginBottom: 24,
       marginTop: 16,
       overflow: "hidden",
@@ -110,7 +123,9 @@ export default function WalletScreen() {
       paddingVertical: 12,
       paddingHorizontal: 16,
       borderRadius: 12,
+      minHeight: 44,
       alignItems: "center",
+      justifyContent: "center",
       borderWidth: 1,
     },
     topUpButton: {
@@ -134,7 +149,7 @@ export default function WalletScreen() {
     filterContainer: {
       flexDirection: "row",
       gap: 8,
-      paddingHorizontal: 16,
+      paddingHorizontal: horizontalPadding,
       marginBottom: 16,
     },
     filterPill: {
@@ -144,6 +159,7 @@ export default function WalletScreen() {
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: "transparent",
+      justifyContent: "center",
     },
     filterPillActive: {
       backgroundColor: colors.primary,
@@ -163,7 +179,7 @@ export default function WalletScreen() {
       backgroundColor: colors.surface,
       borderRadius: 12,
       padding: 12,
-      marginHorizontal: 16,
+      marginHorizontal: horizontalPadding,
       marginBottom: 8,
       borderWidth: 1,
       borderColor: colors.border,
@@ -203,12 +219,21 @@ export default function WalletScreen() {
     },
     emptyState: {
       alignItems: "center",
-      paddingVertical: 32,
-      paddingHorizontal: 16,
+      justifyContent: "center",
+      paddingVertical: 48,
+      paddingHorizontal: horizontalPadding,
     },
-    emptyStateText: {
-      fontSize: 12,
+    emptyTitle: {
+      fontSize: isSmallScreen ? 14 : 16,
+      fontWeight: "600",
+      color: colors.foreground,
+      marginTop: 12,
+      marginBottom: 4,
+    },
+    emptyHint: {
+      fontSize: isSmallScreen ? 12 : 13,
       color: colors.muted,
+      textAlign: "center",
     },
     modalOverlay: {
       flex: 1,
@@ -219,8 +244,12 @@ export default function WalletScreen() {
       backgroundColor: colors.surface,
       borderTopLeftRadius: 20,
       borderTopRightRadius: 20,
-      padding: 24,
+      padding: horizontalPadding,
+      paddingTop: 24,
       paddingBottom: 40,
+    },
+    modalButtons: {
+      gap: 12,
     },
     modalTitle: {
       fontSize: 18,
@@ -241,8 +270,11 @@ export default function WalletScreen() {
       borderWidth: 2,
       borderColor: colors.border,
       backgroundColor: "transparent",
-      flex: 0.48,
+      flexGrow: 1,
+      flexBasis: isSmallScreen ? "45%" : "30%",
+      minHeight: 44,
       alignItems: "center",
+      justifyContent: "center",
     },
     amountPillActive: {
       backgroundColor: colors.primary,
@@ -260,7 +292,17 @@ export default function WalletScreen() {
 
   return (
     <ScreenContainer containerClassName="bg-background">
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primary}
+            progressBackgroundColor={colors.surface}
+          />
+        }
+      >
         {/* Wallet Card */}
         <LinearGradient
           colors={[colors.primary, colors.muted]}
@@ -285,10 +327,14 @@ export default function WalletScreen() {
               <Pressable
                 style={[styles.walletButton, styles.topUpButton]}
                 onPress={() => setShowTopUpModal(true)}
+                accessibilityRole="button"
               >
                 <Text style={styles.topUpButtonText}>Top Up</Text>
               </Pressable>
-              <Pressable style={[styles.walletButton, styles.sendButton]}>
+              <Pressable
+                style={[styles.walletButton, styles.sendButton]}
+                accessibilityRole="button"
+              >
                 <Text style={styles.sendButtonText}>Send</Text>
               </Pressable>
             </View>
@@ -305,6 +351,8 @@ export default function WalletScreen() {
                 filterType === type && styles.filterPillActive,
               ]}
               onPress={() => setFilterType(type)}
+              hitSlop={{ top: 8, bottom: 8 }}
+              accessibilityRole="button"
             >
               <Text
                 style={[
@@ -325,7 +373,11 @@ export default function WalletScreen() {
           </View>
         ) : filteredTransactions.length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyStateText}>No transactions yet</Text>
+            <MaterialIcons name="receipt-long" size={48} color={colors.muted} />
+            <Text style={styles.emptyTitle}>No transactions yet</Text>
+            <Text style={styles.emptyHint}>
+              Top up your wallet or take a trip to see activity here
+            </Text>
           </View>
         ) : (
           filteredTransactions.map((transaction) => {
@@ -348,7 +400,7 @@ export default function WalletScreen() {
                   />
                 </View>
                 <View style={styles.transactionInfo}>
-                  <Text style={styles.transactionLabel}>
+                  <Text style={styles.transactionLabel} numberOfLines={1} ellipsizeMode="tail">
                     {TYPE_LABELS[transaction.type]}
                   </Text>
                   <Text style={styles.transactionDate}>
@@ -393,6 +445,7 @@ export default function WalletScreen() {
                     selectedAmount === amount && styles.amountPillActive,
                   ]}
                   onPress={() => setSelectedAmount(amount)}
+                  accessibilityRole="button"
                 >
                   <Text
                     style={[
@@ -406,22 +459,24 @@ export default function WalletScreen() {
               ))}
             </View>
 
-            <Button
-              onPress={() => {
-                if (selectedAmount) void handleTopUp(selectedAmount);
-              }}
-              disabled={!selectedAmount || topUp.isPending}
-              fullWidth
-            >
-              {topUp.isPending ? "Processing..." : "Proceed to Pay"}
-            </Button>
-            <Button
-              onPress={() => setShowTopUpModal(false)}
-              variant="secondary"
-              fullWidth
-            >
-              Cancel
-            </Button>
+            <View style={styles.modalButtons}>
+              <Button
+                onPress={() => {
+                  if (selectedAmount) void handleTopUp(selectedAmount);
+                }}
+                disabled={!selectedAmount || topUp.isPending}
+                fullWidth
+              >
+                {topUp.isPending ? "Processing..." : "Proceed to Pay"}
+              </Button>
+              <Button
+                onPress={() => setShowTopUpModal(false)}
+                variant="secondary"
+                fullWidth
+              >
+                Cancel
+              </Button>
+            </View>
           </View>
         </View>
       </Modal>

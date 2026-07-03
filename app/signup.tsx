@@ -1,11 +1,11 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { sendOtp, verifyOtp } from "@/lib/api/services/auth.service";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type SignUpStep = "email" | "password" | "profile" | "verify";
 
@@ -36,6 +36,9 @@ export default function SignUpScreen() {
   const [resendCountdown, setResendCountdown] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const confirmPasswordRef = useRef<TextInput>(null);
+  const phoneRef = useRef<TextInput>(null);
+
   useEffect(() => {
     if (resendCountdown <= 0) return;
     const timer = setTimeout(() => setResendCountdown((s) => s - 1), 1000);
@@ -57,7 +60,7 @@ export default function SignUpScreen() {
     const newErrors: Record<string, string> = {};
     if (!email) newErrors.email = "Email is required";
     else if (!validateEmail(email)) newErrors.email = "Invalid email format";
-    
+
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
@@ -72,7 +75,7 @@ export default function SignUpScreen() {
     else if (!validatePassword(password)) newErrors.password = "Password must be at least 6 characters";
     if (!confirmPassword) newErrors.confirmPassword = "Please confirm your password";
     else if (password !== confirmPassword) newErrors.confirmPassword = "Passwords do not match";
-    
+
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
@@ -150,26 +153,44 @@ export default function SignUpScreen() {
     }
   };
 
+  const handlePrimaryAction = () => {
+    if (step === "email") handleEmailNext();
+    else if (step === "password") handlePasswordNext();
+    else if (step === "profile") handleProfileNext();
+    else if (step === "verify") handleVerifyAndCreate();
+  };
+
   const styles = StyleSheet.create({
-    container: {
+    keyboardView: {
       flex: 1,
-      backgroundColor: colors.background,
     },
     scrollContent: {
       flexGrow: 1,
       justifyContent: "center",
       paddingHorizontal: isSmallScreen ? 16 : 24,
-      paddingVertical: 32,
+      paddingVertical: 24,
     },
     header: {
       alignItems: "center",
       marginBottom: 32,
     },
+    logoContainer: {
+      width: isSmallScreen ? 60 : 80,
+      height: isSmallScreen ? 60 : 80,
+      borderRadius: isSmallScreen ? 30 : 40,
+      backgroundColor: colors.primary,
+      justifyContent: "center",
+      alignItems: "center",
+      marginBottom: 16,
+    },
+    logo: {
+      fontSize: isSmallScreen ? 32 : 40,
+    },
     stepIndicator: {
       flexDirection: "row",
       justifyContent: "center",
       gap: 8,
-      marginBottom: 24,
+      marginBottom: 16,
     },
     stepDot: {
       width: 8,
@@ -182,14 +203,14 @@ export default function SignUpScreen() {
       width: 24,
     },
     title: {
-      fontSize: isSmallScreen ? 22 : 26,
+      fontSize: isSmallScreen ? 24 : 28,
       fontWeight: "700",
       color: colors.foreground,
       marginBottom: 8,
       textAlign: "center",
     },
     subtitle: {
-      fontSize: isSmallScreen ? 12 : 13,
+      fontSize: isSmallScreen ? 13 : 14,
       color: colors.muted,
       textAlign: "center",
     },
@@ -213,7 +234,7 @@ export default function SignUpScreen() {
       borderWidth: 1,
       borderColor: colors.border,
       paddingHorizontal: 12,
-      height: isSmallScreen ? 44 : 48,
+      minHeight: isSmallScreen ? 44 : 48,
     },
     inputWrapperError: {
       borderColor: colors.error,
@@ -226,9 +247,13 @@ export default function SignUpScreen() {
       color: colors.foreground,
       fontSize: isSmallScreen ? 14 : 15,
       fontWeight: "500",
+      paddingVertical: 10,
     },
     eyeIcon: {
-      padding: 8,
+      padding: 12,
+      marginRight: -12,
+      justifyContent: "center",
+      alignItems: "center",
     },
     errorText: {
       fontSize: isSmallScreen ? 11 : 12,
@@ -238,10 +263,10 @@ export default function SignUpScreen() {
     fareTypeContainer: {
       flexDirection: "row",
       gap: 8,
-      marginBottom: 16,
     },
     fareTypeButton: {
       flex: 1,
+      minHeight: 44,
       paddingVertical: 12,
       paddingHorizontal: 8,
       borderRadius: 10,
@@ -249,6 +274,7 @@ export default function SignUpScreen() {
       borderColor: colors.border,
       backgroundColor: colors.surface,
       alignItems: "center",
+      justifyContent: "center",
     },
     fareTypeButtonActive: {
       backgroundColor: colors.primary,
@@ -265,9 +291,11 @@ export default function SignUpScreen() {
     button: {
       backgroundColor: colors.primary,
       borderRadius: 12,
-      height: isSmallScreen ? 48 : 52,
+      minHeight: isSmallScreen ? 48 : 52,
+      flexDirection: "row",
       justifyContent: "center",
       alignItems: "center",
+      gap: 8,
       marginBottom: 12,
     },
     buttonDisabled: {
@@ -281,7 +309,7 @@ export default function SignUpScreen() {
     backButton: {
       backgroundColor: colors.surface,
       borderRadius: 12,
-      height: isSmallScreen ? 48 : 52,
+      minHeight: isSmallScreen ? 48 : 52,
       justifyContent: "center",
       alignItems: "center",
       borderWidth: 1,
@@ -295,16 +323,21 @@ export default function SignUpScreen() {
     loginLink: {
       flexDirection: "row",
       justifyContent: "center",
-      marginTop: 16,
+      alignItems: "center",
+      marginTop: 8,
     },
     loginLinkText: {
       fontSize: isSmallScreen ? 12 : 13,
       color: colors.muted,
     },
     loginLinkButton: {
-      marginLeft: 4,
       color: colors.primary,
       fontWeight: "600",
+    },
+    loginLinkPressable: {
+      paddingVertical: 12,
+      paddingHorizontal: 8,
+      justifyContent: "center",
     },
     phoneDisplay: {
       fontSize: isSmallScreen ? 14 : 15,
@@ -316,14 +349,18 @@ export default function SignUpScreen() {
     resendContainer: {
       flexDirection: "row",
       justifyContent: "center",
-      marginTop: 4,
+      alignItems: "center",
     },
     resendText: {
       fontSize: isSmallScreen ? 12 : 13,
       color: colors.muted,
     },
+    resendPressable: {
+      paddingVertical: 12,
+      paddingHorizontal: 8,
+      justifyContent: "center",
+    },
     resendLink: {
-      marginLeft: 4,
       fontSize: isSmallScreen ? 12 : 13,
       color: colors.primary,
       fontWeight: "600",
@@ -380,29 +417,31 @@ export default function SignUpScreen() {
 
   return (
     <ScreenContainer containerClassName="bg-background">
-      <KeyboardAvoidingView 
+      <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={styles.container}
+        style={styles.keyboardView}
       >
-        <ScrollView 
+        <ScrollView
           contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* Step Indicator */}
-          <View style={styles.stepIndicator}>
-            {[1, 2, 3, 4].map((num) => (
-              <View
-                key={num}
-                style={[
-                  styles.stepDot,
-                  num <= getStepNumber() && styles.stepDotActive,
-                ]}
-              />
-            ))}
-          </View>
-
           {/* Header */}
           <View style={styles.header}>
+            <View style={styles.logoContainer}>
+              <Text style={styles.logo}>🚌</Text>
+            </View>
+            <View style={styles.stepIndicator}>
+              {[1, 2, 3, 4].map((num) => (
+                <View
+                  key={num}
+                  style={[
+                    styles.stepDot,
+                    num <= getStepNumber() && styles.stepDotActive,
+                  ]}
+                />
+              ))}
+            </View>
             <Text style={styles.title}>{getStepTitle()}</Text>
             <Text style={styles.subtitle}>{getStepSubtitle()}</Text>
           </View>
@@ -412,7 +451,7 @@ export default function SignUpScreen() {
             <View style={styles.formContainer}>
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Email Address</Text>
-                <View style={[styles.inputWrapper, errors.email && styles.inputWrapperError]}>
+                <View style={[styles.inputWrapper, errors.email ? styles.inputWrapperError : null]}>
                   <MaterialIcons name="email" size={20} color={colors.muted} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
@@ -420,11 +459,16 @@ export default function SignUpScreen() {
                     placeholderTextColor={colors.muted}
                     value={email}
                     onChangeText={setEmail}
+                    editable={!loading}
                     keyboardType="email-address"
                     autoCapitalize="none"
+                    autoComplete="email"
+                    textContentType="emailAddress"
+                    returnKeyType="next"
+                    onSubmitEditing={handleEmailNext}
                   />
                 </View>
-                {errors.email && <Text style={styles.errorText}>{errors.email}</Text>}
+                {errors.email ? <Text style={styles.errorText}>{errors.email}</Text> : null}
               </View>
             </View>
           )}
@@ -434,7 +478,7 @@ export default function SignUpScreen() {
             <View style={styles.formContainer}>
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Password</Text>
-                <View style={[styles.inputWrapper, errors.password && styles.inputWrapperError]}>
+                <View style={[styles.inputWrapper, errors.password ? styles.inputWrapperError : null]}>
                   <MaterialIcons name="lock" size={20} color={colors.muted} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
@@ -442,32 +486,58 @@ export default function SignUpScreen() {
                     placeholderTextColor={colors.muted}
                     value={password}
                     onChangeText={setPassword}
+                    editable={!loading}
                     secureTextEntry={!showPassword}
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    textContentType="newPassword"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => confirmPasswordRef.current?.focus()}
                   />
-                  <Pressable onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
+                  <Pressable
+                    onPress={() => setShowPassword(!showPassword)}
+                    style={styles.eyeIcon}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                  >
                     <MaterialIcons name={showPassword ? "visibility" : "visibility-off"} size={20} color={colors.muted} />
                   </Pressable>
                 </View>
-                {errors.password && <Text style={styles.errorText}>{errors.password}</Text>}
+                {errors.password ? <Text style={styles.errorText}>{errors.password}</Text> : null}
               </View>
 
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Confirm Password</Text>
-                <View style={[styles.inputWrapper, errors.confirmPassword && styles.inputWrapperError]}>
+                <View style={[styles.inputWrapper, errors.confirmPassword ? styles.inputWrapperError : null]}>
                   <MaterialIcons name="lock" size={20} color={colors.muted} style={styles.inputIcon} />
                   <TextInput
+                    ref={confirmPasswordRef}
                     style={styles.input}
                     placeholder="Confirm your password"
                     placeholderTextColor={colors.muted}
                     value={confirmPassword}
                     onChangeText={setConfirmPassword}
+                    editable={!loading}
                     secureTextEntry={!showConfirmPassword}
+                    autoCapitalize="none"
+                    autoComplete="new-password"
+                    textContentType="newPassword"
+                    returnKeyType="done"
+                    onSubmitEditing={handlePasswordNext}
                   />
-                  <Pressable onPress={() => setShowConfirmPassword(!showConfirmPassword)} style={styles.eyeIcon}>
+                  <Pressable
+                    onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                    style={styles.eyeIcon}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={showConfirmPassword ? "Hide password" : "Show password"}
+                  >
                     <MaterialIcons name={showConfirmPassword ? "visibility" : "visibility-off"} size={20} color={colors.muted} />
                   </Pressable>
                 </View>
-                {errors.confirmPassword && <Text style={styles.errorText}>{errors.confirmPassword}</Text>}
+                {errors.confirmPassword ? <Text style={styles.errorText}>{errors.confirmPassword}</Text> : null}
               </View>
             </View>
           )}
@@ -477,7 +547,7 @@ export default function SignUpScreen() {
             <View style={styles.formContainer}>
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Full Name</Text>
-                <View style={[styles.inputWrapper, errors.fullName && styles.inputWrapperError]}>
+                <View style={[styles.inputWrapper, errors.fullName ? styles.inputWrapperError : null]}>
                   <MaterialIcons name="person" size={20} color={colors.muted} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
@@ -485,25 +555,39 @@ export default function SignUpScreen() {
                     placeholderTextColor={colors.muted}
                     value={fullName}
                     onChangeText={setFullName}
+                    editable={!loading}
+                    autoCapitalize="words"
+                    autoComplete="name"
+                    textContentType="name"
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => phoneRef.current?.focus()}
                   />
                 </View>
-                {errors.fullName && <Text style={styles.errorText}>{errors.fullName}</Text>}
+                {errors.fullName ? <Text style={styles.errorText}>{errors.fullName}</Text> : null}
               </View>
 
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Phone Number</Text>
-                <View style={[styles.inputWrapper, errors.phone && styles.inputWrapperError]}>
+                <View style={[styles.inputWrapper, errors.phone ? styles.inputWrapperError : null]}>
                   <MaterialIcons name="phone" size={20} color={colors.muted} style={styles.inputIcon} />
                   <TextInput
+                    ref={phoneRef}
                     style={styles.input}
                     placeholder="+977-98xxxxxxxx"
                     placeholderTextColor={colors.muted}
                     value={phone}
                     onChangeText={setPhone}
+                    editable={!loading}
                     keyboardType="phone-pad"
+                    autoCapitalize="none"
+                    autoComplete="tel"
+                    textContentType="telephoneNumber"
+                    returnKeyType="done"
+                    onSubmitEditing={handleProfileNext}
                   />
                 </View>
-                {errors.phone && <Text style={styles.errorText}>{errors.phone}</Text>}
+                {errors.phone ? <Text style={styles.errorText}>{errors.phone}</Text> : null}
               </View>
 
               <View style={styles.inputGroup}>
@@ -517,6 +601,7 @@ export default function SignUpScreen() {
                         fareType === type && styles.fareTypeButtonActive,
                       ]}
                       onPress={() => setFareType(type)}
+                      disabled={loading}
                     >
                       <Text
                         style={[
@@ -540,7 +625,7 @@ export default function SignUpScreen() {
 
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Verification Code</Text>
-                <View style={[styles.inputWrapper, errors.otpCode && styles.inputWrapperError]}>
+                <View style={[styles.inputWrapper, errors.otpCode ? styles.inputWrapperError : null]}>
                   <MaterialIcons name="sms" size={20} color={colors.muted} style={styles.inputIcon} />
                   <TextInput
                     style={styles.input}
@@ -548,16 +633,27 @@ export default function SignUpScreen() {
                     placeholderTextColor={colors.muted}
                     value={otpCode}
                     onChangeText={setOtpCode}
+                    editable={!loading}
                     keyboardType="number-pad"
                     maxLength={6}
+                    autoCapitalize="none"
+                    autoComplete="one-time-code"
+                    textContentType="oneTimeCode"
+                    returnKeyType="done"
+                    onSubmitEditing={handleVerifyAndCreate}
                   />
                 </View>
-                {errors.otpCode && <Text style={styles.errorText}>{errors.otpCode}</Text>}
+                {errors.otpCode ? <Text style={styles.errorText}>{errors.otpCode}</Text> : null}
               </View>
 
               <View style={styles.resendContainer}>
                 <Text style={styles.resendText}>Didn&apos;t get a code?</Text>
-                <Pressable onPress={handleResendOtp} disabled={resendCountdown > 0}>
+                <Pressable
+                  onPress={handleResendOtp}
+                  disabled={resendCountdown > 0 || loading}
+                  style={styles.resendPressable}
+                  hitSlop={8}
+                >
                   <Text style={[styles.resendLink, resendCountdown > 0 && styles.resendLinkDisabled]}>
                     {resendCountdown > 0 ? `Resend Code (${resendCountdown}s)` : "Resend Code"}
                   </Text>
@@ -570,28 +666,29 @@ export default function SignUpScreen() {
           <View>
             <Pressable
               style={[styles.button, loading && styles.buttonDisabled]}
-              onPress={() => {
-                if (step === "email") handleEmailNext();
-                else if (step === "password") handlePasswordNext();
-                else if (step === "profile") handleProfileNext();
-                else if (step === "verify") handleVerifyAndCreate();
-              }}
+              onPress={handlePrimaryAction}
               disabled={loading}
             >
-              <Text style={styles.buttonText}>
-                {loading
-                  ? "Please wait..."
-                  : step === "verify"
+              {loading ? (
+                <>
+                  <ActivityIndicator size="small" color={colors.background} />
+                  <Text style={styles.buttonText}>Please wait...</Text>
+                </>
+              ) : (
+                <Text style={styles.buttonText}>
+                  {step === "verify"
                     ? "Verify & Create Account"
                     : step === "profile"
                       ? "Create Account"
                       : "Next"}
-              </Text>
+                </Text>
+              )}
             </Pressable>
 
             {step !== "email" && (
               <Pressable
                 style={styles.backButton}
+                disabled={loading}
                 onPress={() => {
                   if (step === "password") setStep("email");
                   else if (step === "profile") setStep("password");
@@ -605,7 +702,11 @@ export default function SignUpScreen() {
             {step === "email" && (
               <View style={styles.loginLink}>
                 <Text style={styles.loginLinkText}>Already have an account?</Text>
-                <Pressable onPress={() => router.back()}>
+                <Pressable
+                  onPress={() => router.back()}
+                  style={styles.loginLinkPressable}
+                  hitSlop={8}
+                >
                   <Text style={[styles.loginLinkText, styles.loginLinkButton]}>Login</Text>
                 </Pressable>
               </View>

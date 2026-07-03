@@ -7,6 +7,7 @@ import { useState } from "react";
 import { TextInput } from "@/components/ui/text-input";
 import { Card } from "@/components/ui/card";
 import { useStops } from "@/hooks/queries/use-routes";
+import { JourneyMap } from "@/components/journey-map";
 import { usePlanJourney } from "@/hooks/queries/use-journey";
 import { ApiError } from "@/lib/api/client";
 import type { Journey, Stop } from "@/lib/api/types";
@@ -27,6 +28,7 @@ export default function RouteScreen() {
   const [originStop, setOriginStop] = useState<Stop | null>(null);
   const [destinationStop, setDestinationStop] = useState<Stop | null>(null);
   const [journeys, setJourneys] = useState<Journey[] | null>(null);
+  const [selectedRank, setSelectedRank] = useState<number | null>(null);
 
   const stops = stopsPage?.content ?? [];
   const popularStops = stops.slice(0, 4);
@@ -54,12 +56,14 @@ export default function RouteScreen() {
     setFromText(text);
     setOriginStop(null);
     setJourneys(null);
+    setSelectedRank(null);
   };
 
   const handleToChange = (text: string) => {
     setToText(text);
     setDestinationStop(null);
     setJourneys(null);
+    setSelectedRank(null);
   };
 
   const handleSwap = () => {
@@ -80,6 +84,7 @@ export default function RouteScreen() {
         destinationStopId: destinationStop.stopId,
       });
       setJourneys(result.journeys);
+      setSelectedRank(result.journeys[0]?.rank ?? null);
     } catch (error) {
       Alert.alert("Journey planning failed", errorMessage(error));
     }
@@ -95,7 +100,10 @@ export default function RouteScreen() {
     popularStopsContainer: { flexDirection: "row", gap: 8, marginBottom: 24, flexWrap: "wrap" },
     stopPill: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.primary, backgroundColor: "transparent" },
     stopPillText: { fontSize: 12, fontWeight: "600", color: colors.foreground },
-    resultCard: { marginBottom: 16, borderLeftWidth: 3, borderLeftColor: colors.primary },
+    resultCard: { marginBottom: 16, borderLeftWidth: 3, borderLeftColor: colors.border },
+    resultCardSelected: { borderLeftColor: colors.primary },
+    mapContainer: { marginTop: 20, marginBottom: 4 },
+    mapHint: { fontSize: 11, color: colors.muted, marginTop: 6, marginBottom: 12, textAlign: "center" },
     resultHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
     resultBadges: { flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" },
     badge: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4, fontSize: 10, fontWeight: "600", backgroundColor: colors.surface, color: colors.foreground },
@@ -151,8 +159,25 @@ export default function RouteScreen() {
           <Text style={styles.emptyText}>No journeys found between these stops.</Text>
         )}
 
+        {journeys && journeys.length > 0 && (
+          <View style={styles.mapContainer}>
+            <JourneyMap journey={journeys.find((j) => j.rank === selectedRank) ?? journeys[0]} />
+            <Text style={styles.mapHint}>
+              Tap a route below to preview it on the map · green pins are live buses
+            </Text>
+          </View>
+        )}
+
         {journeys?.map((journey) => (
-          <Card key={journey.rank} style={styles.resultCard} padding="lg">
+          <Card
+            key={journey.rank}
+            style={[
+              styles.resultCard,
+              (selectedRank ?? journeys[0]?.rank) === journey.rank && styles.resultCardSelected,
+            ]}
+            padding="lg"
+            onPress={() => setSelectedRank(journey.rank)}
+          >
             <View style={styles.resultHeader}>
               <View style={styles.resultBadges}>
                 <Text style={styles.badge}>{Math.round(journey.totalTimeSeconds / 60)} min</Text>

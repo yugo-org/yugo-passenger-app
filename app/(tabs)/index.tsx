@@ -1,4 +1,13 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, RefreshControl } from "react-native";
+import {
+  ScrollView,
+  Text,
+  View,
+  StyleSheet,
+  Pressable,
+  useWindowDimensions,
+  RefreshControl,
+  ActivityIndicator,
+} from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
@@ -29,11 +38,14 @@ export default function HomeScreen() {
 
   const isSmallScreen = width < 480;
   const isMediumScreen = width < 768;
+  const horizontalPadding = isSmallScreen ? 16 : 24;
 
   if (!user) {
     return (
       <ScreenContainer>
-        <Text style={{ color: colors.foreground }}>Loading...</Text>
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
       </ScreenContainer>
     );
   }
@@ -57,7 +69,7 @@ export default function HomeScreen() {
       alignItems: "center",
       marginBottom: isSmallScreen ? 16 : 24,
       marginTop: 8,
-      paddingHorizontal: isSmallScreen ? 12 : 0,
+      paddingHorizontal: horizontalPadding,
     },
     greeting: {
       fontSize: isSmallScreen ? 20 : 24,
@@ -86,7 +98,7 @@ export default function HomeScreen() {
       borderRadius: isSmallScreen ? 14 : 16,
       padding: isSmallScreen ? 16 : 20,
       marginBottom: isSmallScreen ? 16 : 24,
-      marginHorizontal: isSmallScreen ? 12 : 0,
+      marginHorizontal: horizontalPadding,
       overflow: "hidden",
     },
     walletCardContent: {
@@ -115,7 +127,9 @@ export default function HomeScreen() {
       paddingHorizontal: isSmallScreen ? 12 : 16,
       borderRadius: 10,
       flex: 1,
+      minHeight: 44,
       alignItems: "center",
+      justifyContent: "center",
     },
     topUpButtonText: {
       color: colors.primary,
@@ -134,12 +148,12 @@ export default function HomeScreen() {
       color: colors.foreground,
       marginBottom: 12,
       marginTop: 8,
-      paddingHorizontal: isSmallScreen ? 12 : 0,
+      paddingHorizontal: horizontalPadding,
     },
     recentTripsContainer: {
       gap: 8,
       marginBottom: 24,
-      paddingHorizontal: isSmallScreen ? 12 : 0,
+      paddingHorizontal: horizontalPadding,
     },
     tripCard: {
       backgroundColor: colors.surface,
@@ -182,7 +196,7 @@ export default function HomeScreen() {
       flexDirection: "row",
       gap: isSmallScreen ? 8 : 12,
       marginBottom: 24,
-      marginHorizontal: isSmallScreen ? 12 : 0,
+      marginHorizontal: horizontalPadding,
       flexWrap: "wrap",
     },
     quickActionButton: {
@@ -190,7 +204,9 @@ export default function HomeScreen() {
       backgroundColor: colors.surface,
       borderRadius: isSmallScreen ? 10 : 12,
       padding: isSmallScreen ? 12 : 16,
+      minHeight: 44,
       alignItems: "center",
+      justifyContent: "center",
       borderWidth: 1,
       borderColor: colors.border,
     },
@@ -199,6 +215,24 @@ export default function HomeScreen() {
       fontWeight: "600",
       color: colors.foreground,
       marginTop: isSmallScreen ? 6 : 8,
+      textAlign: "center",
+    },
+    emptyState: {
+      alignItems: "center",
+      justifyContent: "center",
+      paddingVertical: 32,
+      paddingHorizontal: horizontalPadding,
+    },
+    emptyTitle: {
+      fontSize: isSmallScreen ? 14 : 16,
+      fontWeight: "600",
+      color: colors.foreground,
+      marginTop: 12,
+      marginBottom: 4,
+    },
+    emptyHint: {
+      fontSize: isSmallScreen ? 12 : 13,
+      color: colors.muted,
       textAlign: "center",
     },
   });
@@ -225,6 +259,9 @@ export default function HomeScreen() {
           <Pressable
             style={styles.profileButton}
             onPress={() => router.push("./profile")}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Open profile"
           >
             <Text style={styles.profileInitials}>{getInitials(user.fullName)}</Text>
           </Pressable>
@@ -246,10 +283,16 @@ export default function HomeScreen() {
               <Pressable
                 style={styles.topUpButton}
                 onPress={() => router.push("./wallet")}
+                accessibilityRole="button"
               >
                 <Text style={styles.topUpButtonText}>Top Up</Text>
               </Pressable>
-              <Pressable style={{ justifyContent: "center" }}>
+              <Pressable
+                style={{ justifyContent: "center", minHeight: 44 }}
+                onPress={() => router.push("./wallet")}
+                hitSlop={8}
+                accessibilityRole="button"
+              >
                 <Text style={styles.transactionLink}>Transaction History</Text>
               </Pressable>
             </View>
@@ -260,6 +303,7 @@ export default function HomeScreen() {
         <View style={styles.quickActionsGrid}>
           <Pressable
             style={styles.quickActionButton}
+            accessibilityRole="button"
             onPress={() => router.push("./route")}
           >
             <MaterialIcons name="route" size={isSmallScreen ? 24 : 28} color={colors.primary} />
@@ -267,6 +311,7 @@ export default function HomeScreen() {
           </Pressable>
           <Pressable
             style={styles.quickActionButton}
+            accessibilityRole="button"
             onPress={() => router.push("./tap")}
           >
             <MaterialIcons name="cell-tower" size={isSmallScreen ? 24 : 28} color={colors.primary} />
@@ -274,6 +319,7 @@ export default function HomeScreen() {
           </Pressable>
           <Pressable
             style={styles.quickActionButton}
+            accessibilityRole="button"
             onPress={() => router.push("./trips")}
           >
             <MaterialIcons name="history" size={isSmallScreen ? 24 : 28} color={colors.primary} />
@@ -281,6 +327,7 @@ export default function HomeScreen() {
           </Pressable>
           <Pressable
             style={styles.quickActionButton}
+            accessibilityRole="button"
             onPress={() => router.push("./wallet")}
           >
             <MaterialIcons name="account-balance-wallet" size={isSmallScreen ? 24 : 28} color={colors.primary} />
@@ -291,7 +338,18 @@ export default function HomeScreen() {
         {/* Recent Trips */}
         <Text style={styles.sectionTitle}>Recent Trips</Text>
         <View style={styles.recentTripsContainer}>
-          {recentTrips.map((trip) => {
+          {tripsQuery.isLoading ? (
+            <View style={styles.emptyState}>
+              <ActivityIndicator color={colors.primary} />
+            </View>
+          ) : recentTrips.length === 0 ? (
+            <View style={styles.emptyState}>
+              <MaterialIcons name="directions-bus" size={40} color={colors.muted} />
+              <Text style={styles.emptyTitle}>No trips yet</Text>
+              <Text style={styles.emptyHint}>Tap in on any Yugo bus to start your first trip</Text>
+            </View>
+          ) : (
+          recentTrips.map((trip) => {
             const fare = trip.discountedFare ?? trip.baseFare;
             return (
               <View key={trip.tripId} style={styles.tripCard}>
@@ -299,7 +357,7 @@ export default function HomeScreen() {
                   <MaterialIcons name="directions-bus" size={isSmallScreen ? 18 : 20} color={colors.background} />
                 </View>
                 <View style={styles.tripInfo}>
-                  <Text style={styles.tripRoute}>
+                  <Text style={styles.tripRoute} numberOfLines={1} ellipsizeMode="tail">
                     {trip.status.charAt(0) + trip.status.slice(1).toLowerCase()}
                   </Text>
                   <Text style={styles.tripDate}>
@@ -314,7 +372,8 @@ export default function HomeScreen() {
                 </Text>
               </View>
             );
-          })}
+          })
+          )}
         </View>
       </ScrollView>
     </ScreenContainer>
