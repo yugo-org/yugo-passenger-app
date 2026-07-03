@@ -1,206 +1,173 @@
-import { View, Text, Pressable, StyleSheet } from "react-native";
-import { useState, useEffect } from "react";
+import { View, Text, StyleSheet, ActivityIndicator, Alert } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import QRCode from "react-native-qrcode-svg";
+import { MaterialIcons } from "@expo/vector-icons";
 import { ScreenContainer } from "@/components/screen-container";
 import { Button } from "@/components/ui/button";
 import { useColors } from "@/hooks/use-colors";
-import { useAppStore } from "@/lib/store";
-import { MaterialIcons } from "@expo/vector-icons";
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withRepeat,
-  withTiming,
-  Easing,
-} from "react-native-reanimated";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { useWalletBalance } from "@/hooks/queries/use-wallet";
+import { useActiveTrip, useEndTrip } from "@/hooks/queries/use-trips";
+import { generateQrToken } from "@/lib/api/services/token.service";
+import { getCurrentCoords } from "@/lib/location";
+
+/** Backend QR tokens are valid ~5 minutes. */
+const TOKEN_TTL_MS = 5 * 60_000;
+
+function formatCountdown(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
+function formatElapsed(sinceIso: string, now: number): string {
+  const totalSeconds = Math.max(0, Math.floor((now - Date.parse(sinceIso)) / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
 
 export default function TapScreen() {
   const colors = useColors();
-  const { user, currentTrip, startTrip, endTrip } = useAppStore();
-  const [elapsedTime, setElapsedTime] = useState(0);
+  const user = useAuthStore((state) => state.user);
+  const wallet = useWalletBalance();
+  const { activeTrip, isLoading: tripLoading } = useActiveTrip({ poll: true });
+  const endTrip = useEndTrip();
 
-  const ripple1Scale = useSharedValue(1);
-  const ripple1Opacity = useSharedValue(1);
-  const ripple2Scale = useSharedValue(1);
-  const ripple2Opacity = useSharedValue(1);
-  const ripple3Scale = useSharedValue(1);
-  const ripple3Opacity = useSharedValue(1);
+  const [token, setToken] = useState<string | null>(null);
+  const [expiresAt, setExpiresAt] = useState<number>(0);
+  const [generating, setGenerating] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
 
+  // Single 1s tick drives both the QR countdown and the ride timer.
   useEffect(() => {
-    ripple1Scale.value = withRepeat(
-      withTiming(1.5, { duration: 1200, easing: Easing.out(Easing.ease) }),
-      -1,
-      false
-    );
-    ripple1Opacity.value = withRepeat(
-      withTiming(0, { duration: 1200, easing: Easing.out(Easing.ease) }),
-      -1,
-      false
-    );
-
-    ripple2Scale.value = withRepeat(
-      withTiming(1.5, { duration: 1200, easing: Easing.out(Easing.ease) }),
-      -1,
-      false
-    );
-    ripple2Opacity.value = withRepeat(
-      withTiming(0, { duration: 1200, easing: Easing.out(Easing.ease) }),
-      -1,
-      false
-    );
-
-    ripple3Scale.value = withRepeat(
-      withTiming(1.5, { duration: 1200, easing: Easing.out(Easing.ease) }),
-      -1,
-      false
-    );
-    ripple3Opacity.value = withRepeat(
-      withTiming(0, { duration: 1200, easing: Easing.out(Easing.ease) }),
-      -1,
-      false
-    );
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    if (!currentTrip.isActive) return;
-    const interval = setInterval(() => {
-      setElapsedTime((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [currentTrip.isActive]);
-
-  const ripple1Style = useAnimatedStyle(() => ({
-    transform: [{ scale: ripple1Scale.value }],
-    opacity: ripple1Opacity.value,
-  }));
-
-  const ripple2Style = useAnimatedStyle(() => ({
-    transform: [{ scale: ripple2Scale.value }],
-    opacity: ripple2Opacity.value,
-  }));
-
-  const ripple3Style = useAnimatedStyle(() => ({
-    transform: [{ scale: ripple3Scale.value }],
-    opacity: ripple3Opacity.value,
-  }));
-
-  const handleTap = () => {
-    if (currentTrip.isActive) {
-      endTrip();
-      setElapsedTime(0);
-    } else {
-      startTrip("23");
+  const regenerate = useCallback(async () => {
+    if (!user) return;
+    setGenerating(true);
+    try {
+      const response = await generateQrToken(user.id);
+      setToken(response.token);
+      setExpiresAt(Date.now() + TOKEN_TTL_MS);
+    } catch (error) {
+      Alert.alert("Could not generate code", error instanceof Error ? error.message : "Try again.");
+    } finally {
+      setGenerating(false);
     }
-  };
+  }, [user]);
 
-  const formatTime = (seconds: number) => {
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  // Generate a code when the passenger is not on a trip and has none yet.
+  useEffect(() => {
+    if (user && !activeTrip && !token && !generating) {
+      void regenerate();
+    }
+  }, [user, activeTrip, token, generating, regenerate]);
+
+  const handleTapOut = async () => {
+    if (!activeTrip) return;
+    const coords = await getCurrentCoords();
+    try {
+      const result = await endTrip.mutateAsync({
+        tripId: activeTrip.tripId,
+        request: { lat: coords?.lat ?? 0, lon: coords?.lon ?? 0, method: "QR" },
+      });
+      const fare = result.discountedFare ?? result.baseFare;
+      Alert.alert(
+        "Trip Completed",
+        fare != null ? `Fare charged: NPR ${fare.toFixed(2)}` : "Thanks for riding with Yugo!",
+      );
+      setToken(null);
+    } catch (error) {
+      Alert.alert("Tap out failed", error instanceof Error ? error.message : "Try again.");
+    }
   };
 
   const styles = StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: colors.background,
-      justifyContent: "space-between",
       paddingHorizontal: 16,
       paddingVertical: 24,
+      justifyContent: "space-between",
     },
     centerContent: {
       flex: 1,
       justifyContent: "center",
       alignItems: "center",
     },
-    ripplesContainer: {
-      width: 280,
-      height: 280,
+    qrCard: {
+      backgroundColor: "#FFFFFF",
+      borderRadius: 20,
+      padding: 24,
+      alignItems: "center",
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    qrExpired: {
+      width: 220,
+      height: 220,
       justifyContent: "center",
       alignItems: "center",
-      marginBottom: 40,
     },
-    ripple: {
-      position: "absolute",
-      width: 280,
-      height: 280,
-      borderRadius: 140,
-      borderWidth: 2,
-      borderColor: colors.primary,
-    },
-    tapButton: {
-      width: 280,
-      height: 280,
-      borderRadius: 140,
-      backgroundColor: currentTrip.isActive ? colors.success : colors.primary,
-      justifyContent: "center",
-      alignItems: "center",
-      zIndex: 10,
-    },
-    tapLabel: {
-      fontSize: 16,
+    title: {
+      fontSize: 18,
       fontWeight: "700",
-      color: colors.background,
-      marginTop: 16,
+      color: colors.foreground,
+      marginBottom: 16,
       textAlign: "center",
     },
-    walletBalance: {
-      fontSize: 12,
+    countdown: {
+      fontSize: 14,
+      fontWeight: "600",
+      marginTop: 16,
+    },
+    hint: {
+      fontSize: 13,
+      color: colors.muted,
       marginTop: 8,
+      textAlign: "center",
+    },
+    walletRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 20,
+    },
+    walletText: {
+      fontSize: 13,
+      color: colors.muted,
     },
     fareTypePill: {
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 12,
       marginTop: 12,
+      backgroundColor: colors.warning,
     },
     fareTypeText: {
       fontSize: 11,
       fontWeight: "600",
       color: colors.background,
     },
-    tappedInContent: {
+    ridingContent: {
       alignItems: "center",
       gap: 12,
     },
-    checkmark: {
-      marginBottom: 16,
-    },
-    tappedInTitle: {
-      fontSize: 20,
+    ridingTitle: {
+      fontSize: 22,
       fontWeight: "700",
       color: colors.foreground,
     },
-    tokenText: {
-      fontSize: 12,
-      color: colors.muted,
-      fontFamily: "monospace",
-    },
-    instructionText: {
-      fontSize: 14,
-      color: colors.muted,
-      marginTop: 8,
-    },
     timerText: {
-      fontSize: 18,
+      fontSize: 28,
       fontWeight: "700",
       color: colors.success,
-      marginTop: 16,
-    },
-    offlineBanner: {
-      backgroundColor: colors.warning,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      borderRadius: 8,
-      marginBottom: 24,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 8,
-    },
-    offlineBannerText: {
-      color: colors.background,
-      fontSize: 12,
-      fontWeight: "600",
-      flex: 1,
+      fontVariant: ["tabular-nums"],
     },
     bottomButtons: {
       gap: 12,
@@ -210,62 +177,78 @@ export default function TapScreen() {
   if (!user) {
     return (
       <ScreenContainer>
-        <Text style={{ color: colors.foreground }}>Loading...</Text>
+        <View style={styles.centerContent}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
       </ScreenContainer>
     );
   }
 
+  const msLeft = expiresAt - now;
+  const expired = token != null && msLeft <= 0;
+
   return (
     <ScreenContainer containerClassName="bg-background">
       <View style={styles.container}>
-        <View style={styles.offlineBanner}>
-          <MaterialIcons name="wifi-off" size={16} color={colors.background} />
-          <Text style={styles.offlineBannerText}>Offline Mode · Token signed locally</Text>
-        </View>
-
         <View style={styles.centerContent}>
-          {!currentTrip.isActive ? (
+          {activeTrip ? (
+            <View style={styles.ridingContent}>
+              <MaterialIcons name="directions-bus" size={72} color={colors.success} />
+              <Text style={styles.ridingTitle}>On a trip</Text>
+              <Text style={styles.timerText}>{formatElapsed(activeTrip.startedAt, now)}</Text>
+              <Text style={styles.hint}>
+                Show your QR to the conductor when you alight, or tap out below.
+              </Text>
+            </View>
+          ) : (
             <>
-              <View style={styles.ripplesContainer}>
-                <Animated.View style={[styles.ripple, ripple1Style]} />
-                <Animated.View style={[styles.ripple, ripple2Style]} />
-                <Animated.View style={[styles.ripple, ripple3Style]} />
-
-                <Pressable
-                  style={[styles.tapButton]}
-                  onPress={handleTap}
-                  android_ripple={{ color: "rgba(255,255,255,0.2)" }}
-                >
-                  <MaterialIcons name="cell-tower" size={80} color={colors.background} />
-                </Pressable>
+              <Text style={styles.title}>Show this code to the conductor</Text>
+              <View style={styles.qrCard}>
+                {generating || tripLoading ? (
+                  <View style={styles.qrExpired}>
+                    <ActivityIndicator color={colors.primary} size="large" />
+                  </View>
+                ) : token && !expired ? (
+                  <QRCode value={token} size={220} backgroundColor="#FFFFFF" color="#000000" />
+                ) : (
+                  <View style={styles.qrExpired}>
+                    <MaterialIcons name="timer-off" size={64} color={colors.muted} />
+                    <Text style={styles.hint}>Code expired</Text>
+                  </View>
+                )}
               </View>
-
-              <Text style={styles.tapLabel}>Hold phone to conductor device</Text>
-              <Text style={[styles.walletBalance, { color: colors.muted }]}>Balance: NPR {user.balance.toFixed(2)}</Text>
-              <View style={[styles.fareTypePill, { backgroundColor: colors.warning }]}>
-                <Text style={styles.fareTypeText}>{user.fareType} Fare</Text>
+              {token && !expired && (
+                <Text
+                  style={[
+                    styles.countdown,
+                    { color: msLeft < 60_000 ? colors.warning : colors.muted },
+                  ]}
+                >
+                  Expires in {formatCountdown(msLeft)}
+                </Text>
+              )}
+              <View style={styles.walletRow}>
+                <MaterialIcons name="account-balance-wallet" size={16} color={colors.muted} />
+                <Text style={styles.walletText}>
+                  Balance:{" "}
+                  {wallet.data ? `NPR ${Number(wallet.data.balance).toFixed(2)}` : "loading…"}
+                </Text>
+              </View>
+              <View style={styles.fareTypePill}>
+                <Text style={styles.fareTypeText}>{user.userType} FARE</Text>
               </View>
             </>
-          ) : (
-            <View style={styles.tappedInContent}>
-              <MaterialIcons
-                name="check-circle"
-                size={80}
-                color={colors.success}
-                style={styles.checkmark}
-              />
-              <Text style={styles.tappedInTitle}>Tapped In!</Text>
-              <Text style={styles.tokenText}>Token: {currentTrip.token}</Text>
-              <Text style={styles.instructionText}>Tap out when you arrive</Text>
-              <Text style={styles.timerText}>{formatTime(elapsedTime)} · riding</Text>
-            </View>
           )}
         </View>
 
         <View style={styles.bottomButtons}>
-          {currentTrip.isActive && (
-            <Button onPress={handleTap} variant="success" fullWidth>
-              Tap Out
+          {activeTrip ? (
+            <Button onPress={handleTapOut} variant="success" fullWidth disabled={endTrip.isPending}>
+              {endTrip.isPending ? "Ending trip…" : "Tap Out"}
+            </Button>
+          ) : (
+            <Button onPress={regenerate} fullWidth disabled={generating}>
+              {generating ? "Generating…" : "New Code"}
             </Button>
           )}
         </View>

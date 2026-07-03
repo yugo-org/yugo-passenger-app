@@ -1,5 +1,8 @@
-export const COOKIE_NAME = "app_session_id";
-export const ONE_YEAR_MS = 1000 * 60 * 60 * 24 * 365;
-export const AXIOS_TIMEOUT_MS = 30_000;
-export const UNAUTHED_ERR_MSG = "Please login (10001)";
-export const NOT_ADMIN_ERR_MSG = "You do not have required permission (10002)";
+/** Preset top-up amounts (NPR). */
+export const TOP_UP_AMOUNTS = [100, 250, 500, 1000];
+
+/** Minimum top-up accepted by the wallet service (NPR). */
+export const MIN_TOP_UP_AMOUNT = 100;
+
+/** Identifier sent as deviceId when the passenger's own phone initiates a tap. */
+export const PASSENGER_DEVICE_ID = "passenger-app";

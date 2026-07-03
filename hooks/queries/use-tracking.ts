@@ -1,0 +1,13 @@
+import { useQuery } from "@tanstack/react-query";
+import * as trackingService from "@/lib/api/services/tracking.service";
+import { queryKeys } from "@/lib/query-client";
+
+/** Live bus positions on a route, polled every 15s while the screen is open. */
+export function useRouteBusPositions(routeId: string | null) {
+  return useQuery({
+    queryKey: routeId ? queryKeys.busPositions(routeId) : ["tracking", "none"],
+    queryFn: () => trackingService.getRouteBusPositions(routeId!),
+    enabled: Boolean(routeId),
+    refetchInterval: 15_000,
+  });
+}

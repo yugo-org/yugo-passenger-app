@@ -1,30 +1,87 @@
-import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
-import { View, Text, ScrollView, Pressable, StyleSheet } from "react-native";
+import { View, Text, ScrollView, Pressable, StyleSheet, Alert } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button } from "@/components/ui/button";
-import { MOCK_POPULAR_STOPS, MOCK_ROUTE_RESULTS } from "@/constants/mock-data";
 import { useState } from "react";
 import { TextInput } from "@/components/ui/text-input";
 import { Card } from "@/components/ui/card";
+import { useStops } from "@/hooks/queries/use-routes";
+import { usePlanJourney } from "@/hooks/queries/use-journey";
+import { ApiError } from "@/lib/api/client";
+import type { Journey, Stop } from "@/lib/api/types";
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof Error) return error.message;
+  return "Something went wrong";
+}
 
 export default function RouteScreen() {
   const colors = useColors();
-  const router = useRouter();
-  const [fromLocation, setFromLocation] = useState("");
-  const [toLocation, setToLocation] = useState("");
-  const [showResults, setShowResults] = useState(false);
+  const { data: stopsPage, isLoading: stopsLoading } = useStops();
+  const planJourney = usePlanJourney();
 
-  const handleSwap = () => {
-    const temp = fromLocation;
-    setFromLocation(toLocation);
-    setToLocation(temp);
+  const [fromText, setFromText] = useState("");
+  const [toText, setToText] = useState("");
+  const [originStop, setOriginStop] = useState<Stop | null>(null);
+  const [destinationStop, setDestinationStop] = useState<Stop | null>(null);
+  const [journeys, setJourneys] = useState<Journey[] | null>(null);
+
+  const stops = stopsPage?.content ?? [];
+  const popularStops = stops.slice(0, 4);
+
+  // Suggestions for whichever field is being typed into and not yet resolved.
+  const query = !originStop && fromText ? fromText : !destinationStop && toText ? toText : "";
+  const suggestions = query
+    ? stops
+        .filter((stop) => stop.name.toLowerCase().includes(query.toLowerCase()))
+        .slice(0, 6)
+    : popularStops;
+  const suggestionsLabel = query ? "Matching Stops" : "Popular Stops";
+
+  const selectStop = (stop: Stop) => {
+    if (!originStop) {
+      setOriginStop(stop);
+      setFromText(stop.name);
+    } else {
+      setDestinationStop(stop);
+      setToText(stop.name);
+    }
   };
 
-  const handleSearch = () => {
-    if (fromLocation && toLocation) {
-      setShowResults(true);
+  const handleFromChange = (text: string) => {
+    setFromText(text);
+    setOriginStop(null);
+    setJourneys(null);
+  };
+
+  const handleToChange = (text: string) => {
+    setToText(text);
+    setDestinationStop(null);
+    setJourneys(null);
+  };
+
+  const handleSwap = () => {
+    setFromText(toText);
+    setToText(fromText);
+    setOriginStop(destinationStop);
+    setDestinationStop(originStop);
+  };
+
+  const handleSearch = async () => {
+    if (!originStop || !destinationStop) {
+      Alert.alert("Pick stops", "Select both an origin and a destination stop.");
+      return;
+    }
+    try {
+      const result = await planJourney.mutateAsync({
+        originStopId: originStop.stopId,
+        destinationStopId: destinationStop.stopId,
+      });
+      setJourneys(result.journeys);
+    } catch (error) {
+      Alert.alert("Journey planning failed", errorMessage(error));
     }
   };
 
@@ -40,8 +97,14 @@ export default function RouteScreen() {
     stopPillText: { fontSize: 12, fontWeight: "600", color: colors.foreground },
     resultCard: { marginBottom: 16, borderLeftWidth: 3, borderLeftColor: colors.primary },
     resultHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
-    resultBadges: { flexDirection: "row", gap: 8, alignItems: "center" },
+    resultBadges: { flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" },
     badge: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4, fontSize: 10, fontWeight: "600", backgroundColor: colors.surface, color: colors.foreground },
+    confidenceBadge: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4, fontSize: 10, fontWeight: "600", backgroundColor: colors.primary, color: colors.background },
+    legRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
+    legText: { fontSize: 13, color: colors.foreground, flex: 1 },
+    legSubText: { fontSize: 12, color: colors.muted, flex: 1 },
+    legEta: { fontSize: 12, color: colors.muted },
+    emptyText: { fontSize: 14, color: colors.muted, textAlign: "center", marginTop: 24 },
   });
 
   return (
@@ -52,19 +115,23 @@ export default function RouteScreen() {
         </View>
 
         <View style={styles.fromToContainer}>
-          <TextInput label="From" placeholder="Current location or stop" value={fromLocation} onChangeText={setFromLocation} icon="location-on" />
+          <TextInput label="From" placeholder="Origin stop" value={fromText} onChangeText={handleFromChange} icon="location-on" />
           <Pressable style={styles.swapButton} onPress={handleSwap}>
             <MaterialIcons name="swap-vert" size={20} color={colors.primary} />
           </Pressable>
-          <TextInput label="To" placeholder="Where are you going?" value={toLocation} onChangeText={setToLocation} icon="location-on" />
+          <TextInput label="To" placeholder="Where are you going?" value={toText} onChangeText={handleToChange} icon="location-on" />
         </View>
 
-        {!showResults && (
+        {(!originStop || !destinationStop) && (
           <>
-            <Text style={styles.popularStopsLabel}>Popular Stops</Text>
+            <Text style={styles.popularStopsLabel}>{suggestionsLabel}</Text>
             <View style={styles.popularStopsContainer}>
-              {MOCK_POPULAR_STOPS.map((stop: any) => (
-                <Pressable key={stop.id} style={styles.stopPill} onPress={() => { setFromLocation(stop.name); handleSearch(); }}>
+              {stopsLoading && <Text style={styles.legSubText}>Loading stops...</Text>}
+              {!stopsLoading && suggestions.length === 0 && (
+                <Text style={styles.legSubText}>No stops found</Text>
+              )}
+              {suggestions.map((stop) => (
+                <Pressable key={stop.stopId} style={styles.stopPill} onPress={() => selectStop(stop)}>
                   <Text style={styles.stopPillText}>{stop.name}</Text>
                 </Pressable>
               ))}
@@ -72,18 +139,54 @@ export default function RouteScreen() {
           </>
         )}
 
-        {!showResults && <Button onPress={handleSearch} fullWidth>Search Routes</Button>}
+        <Button
+          onPress={handleSearch}
+          fullWidth
+          disabled={!originStop || !destinationStop || planJourney.isPending}
+        >
+          {planJourney.isPending ? "Searching..." : "Search Routes"}
+        </Button>
 
-        {showResults && MOCK_ROUTE_RESULTS.map((route: any) => (
-          <Card key={route.id} style={styles.resultCard} padding="lg">
+        {journeys && journeys.length === 0 && (
+          <Text style={styles.emptyText}>No journeys found between these stops.</Text>
+        )}
+
+        {journeys?.map((journey) => (
+          <Card key={journey.rank} style={styles.resultCard} padding="lg">
             <View style={styles.resultHeader}>
               <View style={styles.resultBadges}>
-                <Text style={styles.badge}>{route.busCount} buses</Text>
-                <Text style={styles.badge}>{route.totalTime} min</Text>
-                <Text style={styles.badge}>NPR {route.totalFare}</Text>
+                <Text style={styles.badge}>{Math.round(journey.totalTimeSeconds / 60)} min</Text>
+                <Text style={styles.badge}>NPR {journey.totalFareNpr}</Text>
+                <Text style={styles.badge}>
+                  {journey.numTransfers === 0
+                    ? "Direct"
+                    : `${journey.numTransfers} transfer${journey.numTransfers > 1 ? "s" : ""}`}
+                </Text>
+                <Text style={styles.confidenceBadge}>{journey.confidence}</Text>
               </View>
             </View>
-            <Button onPress={() => router.back()} fullWidth>Select Route</Button>
+            {journey.legs.map((leg, index) =>
+              leg.type === "RIDE" ? (
+                <View key={index} style={styles.legRow}>
+                  <MaterialIcons name="directions-bus" size={16} color={colors.primary} />
+                  <Text style={styles.legText}>
+                    {leg.routeName}: {leg.boardStopName} → {leg.alightStopName}
+                  </Text>
+                  <Text style={styles.legEta}>{Math.round(leg.etaSeconds / 60)} min</Text>
+                </View>
+              ) : (
+                <View key={index} style={styles.legRow}>
+                  <MaterialIcons
+                    name={leg.type === "WALK" ? "directions-walk" : "transfer-within-a-station"}
+                    size={16}
+                    color={colors.muted}
+                  />
+                  <Text style={styles.legSubText}>
+                    {leg.type === "WALK" ? "Walk" : "Transfer"} · {Math.round(leg.etaSeconds / 60)} min
+                  </Text>
+                </View>
+              )
+            )}
           </Card>
         ))}
       </ScrollView>

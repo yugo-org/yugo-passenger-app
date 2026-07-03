@@ -1,17 +1,24 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Modal } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
-import { useAppStore } from "@/lib/store";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { sendOtp, verifyOtp } from "@/lib/api/services/auth.service";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-type SignUpStep = "email" | "password" | "profile" | "verification" | "complete";
+type SignUpStep = "email" | "password" | "profile" | "verify";
+
+const FARE_TYPE_TO_USER_TYPE = {
+  Student: "STUDENT",
+  Regular: "REGULAR",
+  Senior: "SENIOR",
+} as const;
 
 export default function SignUpScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { setUser } = useAppStore();
+  const register = useAuthStore((s) => s.register);
   const { width } = useWindowDimensions();
   const [step, setStep] = useState<SignUpStep>("email");
   const [loading, setLoading] = useState(false);
@@ -25,8 +32,15 @@ export default function SignUpScreen() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [fareType, setFareType] = useState<"Student" | "Regular" | "Senior">("Regular");
-  const [verificationCode, setVerificationCode] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [resendCountdown, setResendCountdown] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const timer = setTimeout(() => setResendCountdown((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCountdown]);
 
   const isSmallScreen = width < 480;
 
@@ -67,55 +81,73 @@ export default function SignUpScreen() {
     setStep("profile");
   };
 
-  const handleProfileNext = () => {
+  const handleProfileNext = async () => {
     const newErrors: Record<string, string> = {};
-    if (!fullName) newErrors.fullName = "Full name is required";
-    if (!phone) newErrors.phone = "Phone number is required";
-    
+    if (!fullName.trim()) newErrors.fullName = "Full name is required";
+    if (!phone.trim()) newErrors.phone = "Phone number is required";
+
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
     }
     setErrors({});
-    setStep("verification");
+
+    setLoading(true);
+    try {
+      await sendOtp({ recipient: phone.trim(), type: "PHONE" });
+      setResendCountdown(30);
+      setStep("verify");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to send verification code. Please try again.";
+      Alert.alert("Verification Failed", message);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleVerification = async () => {
-    if (!verificationCode || verificationCode.length !== 4) {
-      setErrors({ verification: "Please enter a valid 4-digit code" });
+  const handleResendOtp = async () => {
+    if (resendCountdown > 0) return;
+    try {
+      await sendOtp({ recipient: phone.trim(), type: "PHONE" });
+      setResendCountdown(30);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to resend code. Please try again.";
+      Alert.alert("Resend Failed", message);
+    }
+  };
+
+  const handleVerifyAndCreate = async () => {
+    const code = otpCode.trim();
+    if (code.length !== 6) {
+      setErrors({ otpCode: "Enter the 6-digit code" });
       return;
     }
-    
-    setLoading(true);
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    setLoading(false);
-    setStep("complete");
-  };
+    setErrors({});
 
-  const handleCompleteSignUp = async () => {
     setLoading(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    // Create new user
-    const newUser = {
-      id: Math.random().toString(),
-      name: fullName,
-      email,
-      phone,
-      balance: 0,
-      fareType: fareType as "Student" | "Regular" | "Senior",
-      totalTrips: 0,
-      totalSpent: 0,
-      totalDistance: 0,
-      avatar: {
-        initials: fullName.split(" ").map(n => n[0]).join("").toUpperCase(),
-        backgroundColor: "#7C3AED",
-      },
-    };
-    
-    setUser(newUser);
-    setLoading(false);
-    router.replace("/(tabs)");
+    try {
+      const result = await verifyOtp({ recipient: phone.trim(), code, type: "PHONE" });
+      if (!result.verified) {
+        Alert.alert("Verification Failed", result.message);
+        return;
+      }
+      await register({
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        password,
+        email: email.trim() || undefined,
+        userType: FARE_TYPE_TO_USER_TYPE[fareType],
+        otpType: "PHONE",
+        otpCode: code,
+      });
+      Alert.alert("Account Created", "Your account is ready. Please log in to continue.");
+      router.replace("/login");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Registration failed. Please try again.";
+      Alert.alert("Registration Failed", message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const styles = StyleSheet.create({
@@ -230,53 +262,6 @@ export default function SignUpScreen() {
     fareTypeTextActive: {
       color: colors.background,
     },
-    verificationContainer: {
-      alignItems: "center",
-      marginBottom: 24,
-    },
-    verificationText: {
-      fontSize: isSmallScreen ? 12 : 13,
-      color: colors.muted,
-      textAlign: "center",
-      marginBottom: 16,
-    },
-    codeInputContainer: {
-      flexDirection: "row",
-      gap: 8,
-      justifyContent: "center",
-      marginBottom: 16,
-    },
-    codeInput: {
-      width: isSmallScreen ? 40 : 48,
-      height: isSmallScreen ? 40 : 48,
-      borderRadius: 10,
-      borderWidth: 2,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-      textAlign: "center",
-      fontSize: isSmallScreen ? 16 : 18,
-      fontWeight: "700",
-      color: colors.foreground,
-    },
-    completeContainer: {
-      alignItems: "center",
-      marginBottom: 24,
-    },
-    successIcon: {
-      marginBottom: 16,
-    },
-    completeTitle: {
-      fontSize: isSmallScreen ? 20 : 24,
-      fontWeight: "700",
-      color: colors.foreground,
-      marginBottom: 8,
-      textAlign: "center",
-    },
-    completeText: {
-      fontSize: isSmallScreen ? 12 : 13,
-      color: colors.muted,
-      textAlign: "center",
-    },
     button: {
       backgroundColor: colors.primary,
       borderRadius: 12,
@@ -321,6 +306,31 @@ export default function SignUpScreen() {
       color: colors.primary,
       fontWeight: "600",
     },
+    phoneDisplay: {
+      fontSize: isSmallScreen ? 14 : 15,
+      fontWeight: "600",
+      color: colors.foreground,
+      textAlign: "center",
+      marginBottom: 16,
+    },
+    resendContainer: {
+      flexDirection: "row",
+      justifyContent: "center",
+      marginTop: 4,
+    },
+    resendText: {
+      fontSize: isSmallScreen ? 12 : 13,
+      color: colors.muted,
+    },
+    resendLink: {
+      marginLeft: 4,
+      fontSize: isSmallScreen ? 12 : 13,
+      color: colors.primary,
+      fontWeight: "600",
+    },
+    resendLinkDisabled: {
+      color: colors.muted,
+    },
   });
 
   const getStepTitle = () => {
@@ -331,10 +341,8 @@ export default function SignUpScreen() {
         return "Set Password";
       case "profile":
         return "Profile Details";
-      case "verification":
-        return "Verify Email";
-      case "complete":
-        return "Welcome!";
+      case "verify":
+        return "Verify Phone";
       default:
         return "";
     }
@@ -348,10 +356,8 @@ export default function SignUpScreen() {
         return "Create a secure password";
       case "profile":
         return "Tell us about yourself";
-      case "verification":
-        return "We've sent a code to your email";
-      case "complete":
-        return "Your account is ready";
+      case "verify":
+        return "Enter the code sent to your phone";
       default:
         return "";
     }
@@ -365,10 +371,8 @@ export default function SignUpScreen() {
         return 2;
       case "profile":
         return 3;
-      case "verification":
+      case "verify":
         return 4;
-      case "complete":
-        return 5;
       default:
         return 0;
     }
@@ -386,12 +390,12 @@ export default function SignUpScreen() {
         >
           {/* Step Indicator */}
           <View style={styles.stepIndicator}>
-            {[1, 2, 3, 4, 5].map((num) => (
+            {[1, 2, 3, 4].map((num) => (
               <View
                 key={num}
                 style={[
                   styles.stepDot,
-                  (num <= getStepNumber() || step === "complete") && styles.stepDotActive,
+                  num <= getStepNumber() && styles.stepDotActive,
                 ]}
               />
             ))}
@@ -529,85 +533,69 @@ export default function SignUpScreen() {
             </View>
           )}
 
-          {/* Verification Step */}
-          {step === "verification" && (
-            <View style={styles.verificationContainer}>
-              <Text style={styles.verificationText}>
-                We've sent a 4-digit verification code to {email}
-              </Text>
-              <View style={styles.codeInputContainer}>
-                {[0, 1, 2, 3].map((idx) => (
-                  <TextInput
-                    key={idx}
-                    style={styles.codeInput}
-                    placeholder="0"
-                    placeholderTextColor={colors.muted}
-                    maxLength={1}
-                    keyboardType="number-pad"
-                    value={verificationCode[idx] || ""}
-                    onChangeText={(text) => {
-                      const newCode = verificationCode.split("");
-                      newCode[idx] = text;
-                      setVerificationCode(newCode.join(""));
-                    }}
-                  />
-                ))}
-              </View>
-              {errors.verification && <Text style={styles.errorText}>{errors.verification}</Text>}
-            </View>
-          )}
+          {/* Verify Phone Step */}
+          {step === "verify" && (
+            <View style={styles.formContainer}>
+              <Text style={styles.phoneDisplay}>{phone.trim()}</Text>
 
-          {/* Complete Step */}
-          {step === "complete" && (
-            <View style={styles.completeContainer}>
-              <View style={styles.successIcon}>
-                <MaterialIcons name="check-circle" size={64} color={colors.success} />
+              <View style={styles.inputGroup}>
+                <Text style={styles.label}>Verification Code</Text>
+                <View style={[styles.inputWrapper, errors.otpCode && styles.inputWrapperError]}>
+                  <MaterialIcons name="sms" size={20} color={colors.muted} style={styles.inputIcon} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="6-digit code"
+                    placeholderTextColor={colors.muted}
+                    value={otpCode}
+                    onChangeText={setOtpCode}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                  />
+                </View>
+                {errors.otpCode && <Text style={styles.errorText}>{errors.otpCode}</Text>}
               </View>
-              <Text style={styles.completeTitle}>Account Created!</Text>
-              <Text style={styles.completeText}>
-                Welcome {fullName.split(" ")[0]}! Your account is ready to use.
-              </Text>
+
+              <View style={styles.resendContainer}>
+                <Text style={styles.resendText}>Didn&apos;t get a code?</Text>
+                <Pressable onPress={handleResendOtp} disabled={resendCountdown > 0}>
+                  <Text style={[styles.resendLink, resendCountdown > 0 && styles.resendLinkDisabled]}>
+                    {resendCountdown > 0 ? `Resend Code (${resendCountdown}s)` : "Resend Code"}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           )}
 
           {/* Action Buttons */}
           <View>
-            {step !== "complete" && (
-              <Pressable
-                style={[styles.button, loading && styles.buttonDisabled]}
-                onPress={() => {
-                  if (step === "email") handleEmailNext();
-                  else if (step === "password") handlePasswordNext();
-                  else if (step === "profile") handleProfileNext();
-                  else if (step === "verification") handleVerification();
-                }}
-                disabled={loading}
-              >
-                <Text style={styles.buttonText}>
-                  {loading ? "Please wait..." : "Next"}
-                </Text>
-              </Pressable>
-            )}
+            <Pressable
+              style={[styles.button, loading && styles.buttonDisabled]}
+              onPress={() => {
+                if (step === "email") handleEmailNext();
+                else if (step === "password") handlePasswordNext();
+                else if (step === "profile") handleProfileNext();
+                else if (step === "verify") handleVerifyAndCreate();
+              }}
+              disabled={loading}
+            >
+              <Text style={styles.buttonText}>
+                {loading
+                  ? "Please wait..."
+                  : step === "verify"
+                    ? "Verify & Create Account"
+                    : step === "profile"
+                      ? "Create Account"
+                      : "Next"}
+              </Text>
+            </Pressable>
 
-            {step === "complete" && (
-              <Pressable
-                style={[styles.button, loading && styles.buttonDisabled]}
-                onPress={handleCompleteSignUp}
-                disabled={loading}
-              >
-                <Text style={styles.buttonText}>
-                  {loading ? "Setting up..." : "Get Started"}
-                </Text>
-              </Pressable>
-            )}
-
-            {step !== "email" && step !== "complete" && (
+            {step !== "email" && (
               <Pressable
                 style={styles.backButton}
                 onPress={() => {
                   if (step === "password") setStep("email");
                   else if (step === "profile") setStep("password");
-                  else if (step === "verification") setStep("profile");
+                  else if (step === "verify") setStep("profile");
                 }}
               >
                 <Text style={styles.backButtonText}>Back</Text>

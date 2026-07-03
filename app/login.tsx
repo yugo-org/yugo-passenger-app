@@ -1,65 +1,38 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
-import { useAppStore } from "@/lib/store";
+import { useAuthStore } from "@/lib/stores/auth-store";
 import { MaterialIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 
 export default function LoginScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { setUser } = useAppStore();
+  const login = useAuthStore((s) => s.login);
   const { width } = useWindowDimensions();
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const isSmallScreen = width < 480;
 
-  const mockUsers = [
-    {
-      id: "1",
-      name: "Ramesh Poudel",
-      email: "ramesh@yugo.com",
-      phone: "+977-9841234567",
-      balance: 1250,
-      fareType: "Regular" as const,
-      totalTrips: 45,
-      totalSpent: 2250,
-      totalDistance: 450,
-      avatar: { initials: "RP", backgroundColor: "#7C3AED" },
-    },
-    {
-      id: "2",
-      name: "Priya Sharma",
-      email: "priya@yugo.com",
-      phone: "+977-9842345678",
-      balance: 850,
-      fareType: "Student" as const,
-      totalTrips: 28,
-      totalSpent: 1400,
-      totalDistance: 280,
-      avatar: { initials: "PS", backgroundColor: "#7C3AED" },
-    },
-  ];
-
   const handleLogin = async () => {
-    setLoading(true);
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    if (!phone.trim() || !password) {
+      Alert.alert("Missing Information", "Please enter your phone number and password.");
+      return;
+    }
 
-    // Mock authentication
-    const user = mockUsers.find(u => u.email === email);
-    if (user) {
-      setUser(user);
-      setLoading(false);
+    setLoading(true);
+    try {
+      await login({ phone: phone.trim(), password });
       router.replace("/(tabs)");
-    } else {
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Login failed. Please try again.";
+      Alert.alert("Login Failed", message);
+    } finally {
       setLoading(false);
-      alert("Invalid credentials. Try:\nramesh@yugo.com or priya@yugo.com");
     }
   };
 
@@ -154,35 +127,6 @@ export default function LoginScreen() {
       fontSize: isSmallScreen ? 15 : 16,
       fontWeight: "700",
     },
-    demoContainer: {
-      backgroundColor: colors.surface,
-      borderRadius: 12,
-      padding: isSmallScreen ? 12 : 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      marginBottom: 16,
-    },
-    demoTitle: {
-      fontSize: isSmallScreen ? 12 : 13,
-      fontWeight: "600",
-      color: colors.foreground,
-      marginBottom: 8,
-    },
-    demoButton: {
-      backgroundColor: colors.background,
-      borderRadius: 8,
-      paddingVertical: 8,
-      paddingHorizontal: 12,
-      marginBottom: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-    },
-    demoButtonText: {
-      fontSize: isSmallScreen ? 11 : 12,
-      fontWeight: "500",
-      color: colors.primary,
-      textAlign: "center",
-    },
     footerText: {
       fontSize: isSmallScreen ? 12 : 13,
       color: colors.muted,
@@ -190,6 +134,15 @@ export default function LoginScreen() {
       marginTop: 16,
     },
     footerLink: {
+      color: colors.primary,
+      fontWeight: "600",
+    },
+    forgotPasswordLink: {
+      alignSelf: "flex-end",
+      marginBottom: 16,
+    },
+    forgotPasswordText: {
+      fontSize: isSmallScreen ? 12 : 13,
       color: colors.primary,
       fontWeight: "600",
     },
@@ -221,24 +174,24 @@ export default function LoginScreen() {
 
           {/* Login Form */}
           <View style={styles.formContainer}>
-            {/* Email Input */}
+            {/* Phone Input */}
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Email Address</Text>
+              <Text style={styles.label}>Phone Number</Text>
               <View style={styles.inputWrapper}>
-                <MaterialIcons 
-                  name="email" 
-                  size={20} 
-                  color={colors.muted} 
+                <MaterialIcons
+                  name="phone"
+                  size={20}
+                  color={colors.muted}
                   style={styles.inputIcon}
                 />
                 <TextInput
                   style={styles.input}
-                  placeholder="Enter your email"
+                  placeholder="Enter your phone number"
                   placeholderTextColor={colors.muted}
-                  value={email}
-                  onChangeText={setEmail}
+                  value={phone}
+                  onChangeText={setPhone}
                   editable={!loading}
-                  keyboardType="email-address"
+                  keyboardType="phone-pad"
                   autoCapitalize="none"
                 />
               </View>
@@ -275,6 +228,14 @@ export default function LoginScreen() {
                 </Pressable>
               </View>
             </View>
+
+            {/* Forgot Password Link */}
+            <Pressable
+              style={styles.forgotPasswordLink}
+              onPress={() => router.push("/forgot-password")}
+            >
+              <Text style={styles.forgotPasswordText}>Forgot password?</Text>
+            </Pressable>
           </View>
 
           {/* Login Button */}
@@ -290,29 +251,10 @@ export default function LoginScreen() {
             )}
           </Pressable>
 
-          {/* Demo Credentials */}
-          <View style={styles.demoContainer}>
-            <Text style={styles.demoTitle}>Demo Accounts:</Text>
-            {mockUsers.map((user, idx) => (
-              <Pressable
-                key={idx}
-                style={styles.demoButton}
-                onPress={() => {
-                  setEmail(user.email);
-                  setPassword("demo");
-                }}
-              >
-                <Text style={styles.demoButtonText}>
-                  {user.name} ({user.fareType})
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
           {/* Footer */}
           <Pressable onPress={() => router.push("/signup")}>
             <Text style={styles.footerText}>
-              Don't have an account?{" "}
+              Don&apos;t have an account?{" "}
               <Text style={styles.footerLink}>Sign up</Text>
             </Text>
           </Pressable>

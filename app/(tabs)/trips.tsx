@@ -1,40 +1,36 @@
-import { ScrollView, Text, View, TouchableOpacity, StyleSheet, Pressable, useWindowDimensions, RefreshControl } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, RefreshControl } from "react-native";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
-import { useAppStore } from "@/lib/store";
+import { useTrips } from "@/hooks/queries/use-trips";
+import type { TripResponse } from "@/lib/api/types";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useState } from "react";
+
+function tripFare(trip: TripResponse): number | null {
+  return trip.discountedFare ?? trip.baseFare;
+}
 
 export default function TripsScreen() {
   const colors = useColors();
   const { width } = useWindowDimensions();
-  const { user } = useAppStore();
+  const { data, isLoading, refetch } = useTrips();
   const [filterType, setFilterType] = useState<"all" | "completed" | "ongoing">("all");
   const [refreshing, setRefreshing] = useState(false);
 
   const isSmallScreen = width < 480;
   const isMediumScreen = width < 768;
 
-  // Mock trip data
-  const mockTrips = [
-    { id: 1, type: "debit", amount: 25, date: "Today", description: "Thamel → Airport", status: "completed" },
-    { id: 2, type: "debit", amount: 30, date: "Yesterday", description: "Patan → Bhaktapur", status: "completed" },
-    { id: 3, type: "credit", amount: 500, date: "2 days ago", description: "Top-up", status: "added" },
-    { id: 4, type: "debit", amount: 20, date: "3 days ago", description: "Kathmandu → Pokhara", status: "completed" },
-    { id: 5, type: "debit", amount: 15, date: "4 days ago", description: "Local Route", status: "completed" },
-  ];
+  const trips = data?.content ?? [];
 
-  const filteredTrips = mockTrips.filter((trip: any) => {
-    if (filterType === "all") return true;
-    if (filterType === "completed") return trip.type === "debit";
-    if (filterType === "ongoing") return trip.type === "credit";
+  const filteredTrips = trips.filter((trip) => {
+    if (filterType === "completed") return trip.status === "COMPLETED";
+    if (filterType === "ongoing") return trip.status === "STARTED";
     return true;
   });
 
   const onRefresh = async () => {
     setRefreshing(true);
-    // Simulate API call to fetch updated trips
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    await refetch();
     setRefreshing(false);
   };
 
@@ -194,9 +190,7 @@ export default function TripsScreen() {
   });
 
   const totalTrips = filteredTrips.length;
-  const totalSpent = filteredTrips
-    .filter((t: any) => t.type === "debit")
-    .reduce((sum: number, t: any) => sum + t.amount, 0);
+  const totalSpent = filteredTrips.reduce((sum, t) => sum + Number(tripFare(t) ?? 0), 0);
 
   return (
     <ScreenContainer containerClassName="bg-background">
@@ -279,36 +273,56 @@ export default function TripsScreen() {
         </View>
 
         {/* Trips List */}
-        {filteredTrips.length > 0 ? (
+        {isLoading ? (
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIcon}>
+              <MaterialIcons name="directions-bus" size={48} color={colors.muted} />
+            </View>
+            <Text style={styles.emptyText}>Loading trips...</Text>
+          </View>
+        ) : filteredTrips.length > 0 ? (
           <View style={styles.tripsContainer}>
-            {filteredTrips.map((trip: any, idx: number) => (
-              <View key={idx} style={styles.tripCard}>
-                <View style={styles.tripIconContainer}>
-                  <MaterialIcons
-                    name={trip.type === "debit" ? "directions-bus" : "account-balance-wallet"}
-                    size={isSmallScreen ? 18 : 20}
-                    color={colors.background}
-                  />
-                </View>
-                <View style={styles.tripContent}>
-                  <Text style={styles.tripRoute}>
-                    {trip.type === "debit" ? trip.description : "Wallet Top-up"}
-                  </Text>
-                  <View style={styles.tripDetails}>
-                    <Text style={styles.tripDate}>{trip.date}</Text>
-                    <Text style={styles.tripStatus}>
-                      {trip.type === "debit" ? "Completed" : "Added"}
+            {filteredTrips.map((trip) => {
+              const started = new Date(trip.startedAt);
+              const fare = tripFare(trip);
+              return (
+                <View key={trip.tripId} style={styles.tripCard}>
+                  <View style={styles.tripIconContainer}>
+                    <MaterialIcons
+                      name="directions-bus"
+                      size={isSmallScreen ? 18 : 20}
+                      color={colors.background}
+                    />
+                  </View>
+                  <View style={styles.tripContent}>
+                    <Text style={styles.tripRoute}>
+                      {started.toLocaleDateString(undefined, {
+                        year: "numeric",
+                        month: "short",
+                        day: "numeric",
+                      })}
                     </Text>
+                    <View style={styles.tripDetails}>
+                      <Text style={styles.tripDate}>
+                        {started.toLocaleTimeString(undefined, {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </Text>
+                      <Text style={styles.tripStatus}>
+                        {trip.status.charAt(0) + trip.status.slice(1).toLowerCase()}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.tripFareContainer}>
+                    <Text style={styles.tripFare}>
+                      {fare !== null ? `NPR ${Number(fare).toFixed(2)}` : "—"}
+                    </Text>
+                    <Text style={styles.tripFareLabel}>Fare</Text>
                   </View>
                 </View>
-                <View style={styles.tripFareContainer}>
-                  <Text style={styles.tripFare}>
-                    {trip.type === "debit" ? "-" : "+"}NPR {trip.amount.toFixed(2)}
-                  </Text>
-                  <Text style={styles.tripFareLabel}>{trip.description}</Text>
-                </View>
-              </View>
-            ))}
+              );
+            })}
           </View>
         ) : (
           <View style={styles.emptyState}>

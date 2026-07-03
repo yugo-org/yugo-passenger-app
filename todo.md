@@ -1,47 +1,28 @@
-# Yugo Passenger App — TODO
+# Yugo Passenger App — Roadmap
 
-## Core Features
-- [x] App onboarding flow
-- [x] Sign Up/Login screens
-- [x] Home/Dashboard screen with wallet and quick actions
-- [x] Route Planner screen with stop search
-- [x] Tap to Ride screen with NFC/QR simulation
-- [x] Wallet screen with balance and top-up modal
-- [x] Profile screen with user stats
-- [x] Bottom tab navigator (5 tabs)
+## Done (July 2026)
 
-## State Management & Data
-- [x] Global state management (Zustand with persistence)
-- [x] Mock data setup (users, transactions, routes, stops)
-- [x] AsyncStorage integration for state persistence
-- [x] Trip tracking (start/end trip with token generation)
-- [x] Balance management (top-up and deduction)
+- [x] Stripped Manus template (embedded server, tRPC, Drizzle, mock store)
+- [x] Production structure: config / lib/api (client, types, services) / hooks/queries / stores
+- [x] Real API integration against api.yugoo.online, DTOs verified vs live Swagger
+- [x] Auth: phone+password login, JWT + refresh (401 → refresh → retry), session restore, route guard
+- [x] Signup with phone OTP verification (send / verify / resend with cooldown)
+- [x] Forgot password (OTP + reset)
+- [x] Wallet: live balance, transactions, Khalti top-up (idempotency key + paymentUrl browser)
+- [x] Trips: real history, active-trip polling
+- [x] Tap screen: QR-first flow (5-min token, countdown, regenerate), tap-out with GPS
+- [x] Journey planner: real stops autocomplete, /routing/journeys, confidence badges
+- [x] expo-location wired for tap-out coordinates
+- [x] Mock mode via EXPO_PUBLIC_USE_MOCKS for offline dev
 
-## UI & Design
-- [x] Custom UI components (Button, TextInput, Card)
-- [x] Theme and branding (purple primary, dark mode support)
-- [x] App icon with Yugo branding
-- [x] Splash screen icon
-- [x] Responsive layouts for mobile portrait
-- [x] Color palette with success, warning, error states
+## Next
 
-## Technical Setup
-- [x] Expo SDK 54 with React Native
-- [x] TypeScript configuration
-- [x] NativeWind (Tailwind CSS) styling
-- [x] React Router (Expo Router) navigation
-- [x] Zustand for state management
-- [x] Reanimated animations (ripple effects)
-- [x] Linear gradient backgrounds
-- [x] Material Icons integration
-
-## Future Enhancements (Not Yet Implemented)
-- [ ] Real NFC/QR code reading
-- [ ] Backend API integration
-- [ ] User authentication with real credentials
-- [ ] Payment gateway integration (Khalti, eSewa)
-- [ ] Real-time bus tracking
-- [ ] Push notifications
-- [ ] Offline mode refinement
-- [ ] Biometric authentication
-- [ ] Multi-language support
+- [ ] Offline wallet holds (`POST /api/v1/wallet/holds` → signed holdToken QR)
+- [ ] Live bus positions on map (poll `/tracking/buses/{routeId}/positions`; WS later)
+- [ ] Route map rendering (journey leg paths, react-native-maps or maplibre)
+- [ ] Profile screen (update profile, KYC document upload for discount types)
+- [ ] Nearest-stop detection via GPS on planner (prefill origin)
+- [ ] Nepali-first i18n
+- [ ] Push notifications (trip complete, low balance)
+- [ ] Saved journeys
+- [ ] E2E smoke tests against staging

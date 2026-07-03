@@ -1,40 +1,68 @@
-import { View, Text, ScrollView, Pressable, StyleSheet, Modal } from "react-native";
+import {
+  View,
+  Text,
+  ScrollView,
+  Pressable,
+  StyleSheet,
+  Modal,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
 import { useState } from "react";
 import { ScreenContainer } from "@/components/screen-container";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { useColors } from "@/hooks/use-colors";
-import { useAppStore } from "@/lib/store";
-import { MOCK_TRANSACTIONS, TOP_UP_AMOUNTS } from "@/constants/mock-data";
+import { useWalletBalance, useTransactions, useTopUp } from "@/hooks/queries/use-wallet";
+import { TOP_UP_AMOUNTS } from "@/constants/const";
+import type { TransactionSummary, TransactionType } from "@/lib/api/types";
 import { MaterialIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import * as WebBrowser from "expo-web-browser";
+
+const TYPE_LABELS: Record<TransactionType, string> = {
+  TOPUP: "Top up",
+  FARE: "Bus fare",
+  REFUND: "Refund",
+  ADJUSTMENT: "Adjustment",
+};
+
+function isCredit(transaction: TransactionSummary): boolean {
+  if (transaction.type === "FARE") return false;
+  if (transaction.type === "TOPUP" || transaction.type === "REFUND") return true;
+  return transaction.amount >= 0;
+}
 
 export default function WalletScreen() {
   const colors = useColors();
-  const { user, topUpBalance } = useAppStore();
+  const balanceQuery = useWalletBalance();
+  const transactionsQuery = useTransactions();
+  const topUp = useTopUp();
   const [showTopUpModal, setShowTopUpModal] = useState(false);
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [filterType, setFilterType] = useState<"all" | "trips" | "topups">("all");
 
-  if (!user) {
-    return (
-      <ScreenContainer>
-        <Text style={{ color: colors.foreground }}>Loading...</Text>
-      </ScreenContainer>
-    );
-  }
-
-  const filteredTransactions = MOCK_TRANSACTIONS.filter((t: any) => {
-    if (filterType === "trips") return t.type === "trip";
-    if (filterType === "topups") return t.type === "topup";
+  const transactions = transactionsQuery.data?.content ?? [];
+  const filteredTransactions = transactions.filter((t) => {
+    if (filterType === "trips") return t.type === "FARE";
+    if (filterType === "topups") return t.type === "TOPUP";
     return true;
   });
 
-  const handleTopUp = (amount: number) => {
-    if (amount && amount > 0) {
-      topUpBalance(amount);
+  const handleTopUp = async (amount: number) => {
+    try {
+      const idempotencyKey = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const result = await topUp.mutateAsync({ amount, idempotencyKey });
       setShowTopUpModal(false);
       setSelectedAmount(null);
+      if (result.paymentUrl) {
+        await WebBrowser.openBrowserAsync(result.paymentUrl);
+        await balanceQuery.refetch();
+      }
+    } catch (error) {
+      Alert.alert(
+        "Top up failed",
+        error instanceof Error ? error.message : "Something went wrong. Please try again.",
+      );
     }
   };
 
@@ -173,6 +201,15 @@ export default function WalletScreen() {
     transactionAmountNegative: {
       color: colors.error,
     },
+    emptyState: {
+      alignItems: "center",
+      paddingVertical: 32,
+      paddingHorizontal: 16,
+    },
+    emptyStateText: {
+      fontSize: 12,
+      color: colors.muted,
+    },
     modalOverlay: {
       flex: 1,
       backgroundColor: "rgba(0,0,0,0.5)",
@@ -232,9 +269,17 @@ export default function WalletScreen() {
           style={styles.walletCard}
         >
           <View style={styles.walletCardContent}>
-            <Text style={styles.walletBalance}>NPR {user.balance.toFixed(2)}</Text>
+            {balanceQuery.isLoading ? (
+              <Text style={styles.walletBalance}>NPR --.--</Text>
+            ) : (
+              <Text style={styles.walletBalance}>
+                NPR {Number(balanceQuery.data?.balance ?? 0).toFixed(2)}
+              </Text>
+            )}
             <View style={styles.accountTypeBadge}>
-              <Text style={styles.accountTypeText}>{user.fareType}</Text>
+              <Text style={styles.accountTypeText}>
+                {balanceQuery.data?.currency ?? "NPR"} WALLET
+              </Text>
             </View>
             <View style={styles.walletButtons}>
               <Pressable
@@ -274,42 +319,57 @@ export default function WalletScreen() {
         </View>
 
         {/* Transaction History */}
-        {filteredTransactions.map((transaction: any) => (
-          <View key={transaction.id} style={styles.transactionRow}>
-            <View
-              style={[
-                styles.transactionIcon,
-                {
-                  backgroundColor:
-                    transaction.type === "trip" ? colors.primary : colors.success,
-                },
-              ]}
-            >
-              <MaterialIcons
-                name={transaction.type === "trip" ? "directions-bus" : "arrow-upward"}
-                size={20}
-                color={colors.background}
-              />
-            </View>
-            <View style={styles.transactionInfo}>
-              <Text style={styles.transactionLabel}>{transaction.label}</Text>
-              <Text style={styles.transactionDate}>
-                {transaction.date.toLocaleDateString()}
-              </Text>
-            </View>
-            <Text
-              style={[
-                styles.transactionAmount,
-                transaction.amount > 0
-                  ? styles.transactionAmountPositive
-                  : styles.transactionAmountNegative,
-              ]}
-            >
-              {transaction.amount > 0 ? "+" : ""}
-              NPR {Math.abs(transaction.amount).toFixed(2)}
-            </Text>
+        {transactionsQuery.isLoading ? (
+          <View style={styles.emptyState}>
+            <ActivityIndicator color={colors.primary} />
           </View>
-        ))}
+        ) : filteredTransactions.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateText}>No transactions yet</Text>
+          </View>
+        ) : (
+          filteredTransactions.map((transaction) => {
+            const credit = isCredit(transaction);
+            return (
+              <View key={transaction.id} style={styles.transactionRow}>
+                <View
+                  style={[
+                    styles.transactionIcon,
+                    {
+                      backgroundColor:
+                        transaction.type === "FARE" ? colors.primary : colors.success,
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name={transaction.type === "FARE" ? "directions-bus" : "arrow-upward"}
+                    size={20}
+                    color={colors.background}
+                  />
+                </View>
+                <View style={styles.transactionInfo}>
+                  <Text style={styles.transactionLabel}>
+                    {TYPE_LABELS[transaction.type]}
+                  </Text>
+                  <Text style={styles.transactionDate}>
+                    {new Date(transaction.createdAt).toLocaleDateString()}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.transactionAmount,
+                    credit
+                      ? styles.transactionAmountPositive
+                      : styles.transactionAmountNegative,
+                  ]}
+                >
+                  {credit ? "+" : "-"}
+                  NPR {Math.abs(Number(transaction.amount)).toFixed(2)}
+                </Text>
+              </View>
+            );
+          })
+        )}
       </ScrollView>
 
       {/* Top Up Modal */}
@@ -325,7 +385,7 @@ export default function WalletScreen() {
 
             {/* Amount Pills */}
             <View style={styles.amountPills}>
-              {TOP_UP_AMOUNTS.map((amount: number) => (
+              {TOP_UP_AMOUNTS.map((amount) => (
                 <Pressable
                   key={amount}
                   style={[
@@ -348,11 +408,12 @@ export default function WalletScreen() {
 
             <Button
               onPress={() => {
-                if (selectedAmount) handleTopUp(selectedAmount);
+                if (selectedAmount) void handleTopUp(selectedAmount);
               }}
+              disabled={!selectedAmount || topUp.isPending}
               fullWidth
             >
-              Proceed to Pay
+              {topUp.isPending ? "Processing..." : "Proceed to Pay"}
             </Button>
             <Button
               onPress={() => setShowTopUpModal(false)}

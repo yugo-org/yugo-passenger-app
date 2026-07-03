@@ -1,16 +1,29 @@
-import { ScrollView, Text, View, TouchableOpacity, StyleSheet, Pressable, useWindowDimensions, RefreshControl } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, RefreshControl } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
-import { useAppStore } from "@/lib/store";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { useWalletBalance } from "@/hooks/queries/use-wallet";
+import { useTrips } from "@/hooks/queries/use-trips";
 import { MaterialIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 
+function getInitials(fullName: string): string {
+  return fullName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join("");
+}
+
 export default function HomeScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { user } = useAppStore();
+  const user = useAuthStore((state) => state.user);
+  const walletQuery = useWalletBalance();
+  const tripsQuery = useTrips();
   const { width } = useWindowDimensions();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -27,10 +40,11 @@ export default function HomeScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    await Promise.all([walletQuery.refetch(), tripsQuery.refetch()]);
     setRefreshing(false);
   };
+
+  const recentTrips = tripsQuery.data?.content.slice(0, 2) ?? [];
 
   const styles = StyleSheet.create({
     container: {
@@ -205,14 +219,14 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>Hello, {user.name.split(" ")[0]}</Text>
+            <Text style={styles.greeting}>Hello, {user.fullName.split(" ")[0]}</Text>
             <Text style={styles.subGreeting}>Ready to ride?</Text>
           </View>
           <Pressable
             style={styles.profileButton}
             onPress={() => router.push("./profile")}
           >
-            <Text style={styles.profileInitials}>{user.avatar.initials}</Text>
+            <Text style={styles.profileInitials}>{getInitials(user.fullName)}</Text>
           </Pressable>
         </View>
 
@@ -225,7 +239,9 @@ export default function HomeScreen() {
         >
           <View style={styles.walletCardContent}>
             <Text style={styles.walletLabel}>Yugo Wallet</Text>
-            <Text style={styles.walletBalance}>NPR {user.balance.toFixed(2)}</Text>
+            <Text style={styles.walletBalance}>
+              {walletQuery.data ? `NPR ${Number(walletQuery.data.balance).toFixed(2)}` : "—"}
+            </Text>
             <View style={styles.walletButtons}>
               <Pressable
                 style={styles.topUpButton}
@@ -275,21 +291,30 @@ export default function HomeScreen() {
         {/* Recent Trips */}
         <Text style={styles.sectionTitle}>Recent Trips</Text>
         <View style={styles.recentTripsContainer}>
-          {[
-            { route: "Thamel → Airport", date: "Today", fare: "NPR 25" },
-            { route: "Patan → Bhaktapur", date: "Yesterday", fare: "NPR 30" },
-          ].map((trip, idx) => (
-            <View key={idx} style={styles.tripCard}>
-              <View style={styles.tripIcon}>
-                <MaterialIcons name="directions-bus" size={isSmallScreen ? 18 : 20} color={colors.background} />
+          {recentTrips.map((trip) => {
+            const fare = trip.discountedFare ?? trip.baseFare;
+            return (
+              <View key={trip.tripId} style={styles.tripCard}>
+                <View style={styles.tripIcon}>
+                  <MaterialIcons name="directions-bus" size={isSmallScreen ? 18 : 20} color={colors.background} />
+                </View>
+                <View style={styles.tripInfo}>
+                  <Text style={styles.tripRoute}>
+                    {trip.status.charAt(0) + trip.status.slice(1).toLowerCase()}
+                  </Text>
+                  <Text style={styles.tripDate}>
+                    {new Date(trip.startedAt).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </Text>
+                </View>
+                <Text style={styles.tripFare}>
+                  {fare !== null ? `NPR ${Number(fare).toFixed(2)}` : "—"}
+                </Text>
               </View>
-              <View style={styles.tripInfo}>
-                <Text style={styles.tripRoute}>{trip.route}</Text>
-                <Text style={styles.tripDate}>{trip.date}</Text>
-              </View>
-              <Text style={styles.tripFare}>{trip.fare}</Text>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </ScrollView>
     </ScreenContainer>
