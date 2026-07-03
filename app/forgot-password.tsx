@@ -1,6 +1,7 @@
 import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { BrandLogo } from "@/components/brand-logo";
 import { useColors } from "@/hooks/use-colors";
 import { requestPasswordReset, resetPassword } from "@/lib/api/services/auth.service";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -198,9 +199,7 @@ export default function ForgotPasswordScreen() {
         >
           {/* Header */}
           <View style={styles.header}>
-            <View style={styles.logoContainer}>
-              <Text style={styles.logo}>🚌</Text>
-            </View>
+            <BrandLogo width={140} style={{ marginBottom: 16 }} />
             <Text style={styles.title}>Forgot Password</Text>
             <Text style={styles.subtitle}>
               {phase === "request"

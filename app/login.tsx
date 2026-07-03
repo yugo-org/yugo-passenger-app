@@ -1,6 +1,7 @@
 import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { BrandLogo } from "@/components/brand-logo";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -186,10 +187,7 @@ export default function LoginScreen() {
         >
           {/* Header */}
           <View style={styles.header}>
-            <View style={styles.logoContainer}>
-              <Text style={styles.logo}>🚌</Text>
-            </View>
-            <Text style={styles.title}>Yugo</Text>
+            <BrandLogo width={140} style={{ marginBottom: 16 }} />
             <Text style={styles.subtitle}>Smart Bus Transit Payment</Text>
           </View>
 

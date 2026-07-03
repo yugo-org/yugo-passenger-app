@@ -1,6 +1,7 @@
 import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { BrandLogo } from "@/components/brand-logo";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { sendOtp, verifyOtp } from "@/lib/api/services/auth.service";
@@ -428,9 +429,7 @@ export default function SignUpScreen() {
         >
           {/* Header */}
           <View style={styles.header}>
-            <View style={styles.logoContainer}>
-              <Text style={styles.logo}>🚌</Text>
-            </View>
+            <BrandLogo width={140} style={{ marginBottom: 16 }} />
             <View style={styles.stepIndicator}>
               {[1, 2, 3, 4].map((num) => (
                 <View
