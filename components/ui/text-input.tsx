@@ -7,6 +7,7 @@ export interface TextInputProps {
   placeholder?: string;
   value: string;
   onChangeText: (text: string) => void;
+  onFocus?: () => void;
   icon?: string;
   secureTextEntry?: boolean;
 }
@@ -16,6 +17,7 @@ export function TextInput({
   placeholder,
   value,
   onChangeText,
+  onFocus,
   icon,
   secureTextEntry = false,
 }: TextInputProps) {
@@ -70,6 +72,7 @@ export function TextInput({
           placeholderTextColor={colors.muted}
           value={value}
           onChangeText={onChangeText}
+          onFocus={onFocus}
           secureTextEntry={secureTextEntry}
         />
       </View>

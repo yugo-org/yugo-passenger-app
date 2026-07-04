@@ -248,8 +248,14 @@ export type EtaTier = "ML" | "LIVE" | "HISTORICAL" | "STATIC" | "DEFAULT";
 export type EdgeType = "RIDE" | "TRANSFER" | "WALK";
 
 export interface JourneyRequest {
-  originStopId: string;
-  destinationStopId: string;
+  // Give a stop UUID or lat/lon per end. Origin snaps to its nearest stop; a destination
+  // given as coordinates gets a walking leg from the alighting stop to the point.
+  originStopId?: string;
+  destinationStopId?: string;
+  originLat?: number;
+  originLon?: number;
+  destLat?: number;
+  destLon?: number;
   maxTransfers?: number;
   preference?: RankPreference;
 }
@@ -265,6 +271,7 @@ export interface JourneyLeg {
   type: EdgeType;
   routeId: string | null;
   routeName: string | null;
+  operatorName?: string | null;
   boardStopId: string | null;
   boardStopName: string | null;
   alightStopId: string | null;

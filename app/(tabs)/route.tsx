@@ -1,6 +1,6 @@
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
-import { View, Text, ScrollView, Pressable, StyleSheet, Alert } from "react-native";
+import { View, Text, ScrollView, Pressable, StyleSheet, Alert, Modal } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
@@ -10,7 +10,24 @@ import { useStops } from "@/hooks/queries/use-routes";
 import { JourneyMap } from "@/components/journey-map";
 import { usePlanJourney } from "@/hooks/queries/use-journey";
 import { ApiError } from "@/lib/api/client";
-import type { Journey, Stop } from "@/lib/api/types";
+import type { Journey, JourneyRequest, RankPreference, Stop } from "@/lib/api/types";
+import * as Location from "expo-location";
+import MapView, { Marker } from "react-native-maps";
+
+// An endpoint is either a known transit stop or a free-form point (place / GPS / map tap).
+type Endpoint =
+  | { kind: "stop"; stop: Stop; label: string }
+  | { kind: "point"; lat: number; lon: number; label: string };
+
+type Field = "origin" | "destination";
+
+const KATHMANDU = { latitude: 27.7017, longitude: 85.324, latitudeDelta: 0.08, longitudeDelta: 0.08 };
+
+const PREFERENCES: { key: RankPreference; label: string }[] = [
+  { key: "FASTEST", label: "Fastest" },
+  { key: "CHEAPEST", label: "Cheapest" },
+  { key: "FEWEST_TRANSFERS", label: "Fewer changes" },
+];
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
@@ -25,43 +42,55 @@ export default function RouteScreen() {
 
   const [fromText, setFromText] = useState("");
   const [toText, setToText] = useState("");
-  const [originStop, setOriginStop] = useState<Stop | null>(null);
-  const [destinationStop, setDestinationStop] = useState<Stop | null>(null);
+  const [origin, setOrigin] = useState<Endpoint | null>(null);
+  const [destination, setDestination] = useState<Endpoint | null>(null);
+  const [activeField, setActiveField] = useState<Field>("origin");
+  const [preference, setPreference] = useState<RankPreference>("FASTEST");
   const [journeys, setJourneys] = useState<Journey[] | null>(null);
   const [selectedRank, setSelectedRank] = useState<number | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  // Map picker
+  const [mapPickerField, setMapPickerField] = useState<Field | null>(null);
+  const [mapPoint, setMapPoint] = useState<{ lat: number; lon: number } | null>(null);
 
   const stops = stopsPage?.content ?? [];
   const popularStops = stops.slice(0, 4);
 
-  // Suggestions for whichever field is being typed into and not yet resolved.
-  const query = !originStop && fromText ? fromText : !destinationStop && toText ? toText : "";
+  const activeText = activeField === "origin" ? fromText : toText;
+  const activeResolved = activeField === "origin" ? origin : destination;
+  const query = !activeResolved && activeText ? activeText : "";
   const suggestions = query
-    ? stops
-        .filter((stop) => stop.name.toLowerCase().includes(query.toLowerCase()))
-        .slice(0, 6)
+    ? stops.filter((s) => s.name.toLowerCase().includes(query.toLowerCase())).slice(0, 6)
     : popularStops;
   const suggestionsLabel = query ? "Matching Stops" : "Popular Stops";
 
-  const selectStop = (stop: Stop) => {
-    if (!originStop) {
-      setOriginStop(stop);
-      setFromText(stop.name);
+  const setEndpoint = (field: Field, ep: Endpoint) => {
+    if (field === "origin") {
+      setOrigin(ep);
+      setFromText(ep.label);
     } else {
-      setDestinationStop(stop);
-      setToText(stop.name);
+      setDestination(ep);
+      setToText(ep.label);
     }
-  };
-
-  const handleFromChange = (text: string) => {
-    setFromText(text);
-    setOriginStop(null);
     setJourneys(null);
     setSelectedRank(null);
   };
 
-  const handleToChange = (text: string) => {
-    setToText(text);
-    setDestinationStop(null);
+  const selectStop = (stop: Stop) => {
+    setEndpoint(activeField, { kind: "stop", stop, label: stop.name });
+    if (activeField === "origin" && !destination) setActiveField("destination");
+  };
+
+  const handleTextChange = (field: Field, text: string) => {
+    setActiveField(field);
+    if (field === "origin") {
+      setFromText(text);
+      setOrigin(null);
+    } else {
+      setToText(text);
+      setDestination(null);
+    }
     setJourneys(null);
     setSelectedRank(null);
   };
@@ -69,20 +98,92 @@ export default function RouteScreen() {
   const handleSwap = () => {
     setFromText(toText);
     setToText(fromText);
-    setOriginStop(destinationStop);
-    setDestinationStop(originStop);
+    setOrigin(destination);
+    setDestination(origin);
+  };
+
+  const useCurrentLocation = async (field: Field) => {
+    setActiveField(field);
+    setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Location off", "Allow location access to use your current position.");
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      let label = "Current location";
+      try {
+        const [place] = await Location.reverseGeocodeAsync(pos.coords);
+        if (place) label = place.name ?? place.street ?? place.district ?? label;
+      } catch {}
+      setEndpoint(field, { kind: "point", lat: pos.coords.latitude, lon: pos.coords.longitude, label });
+    } catch {
+      Alert.alert("Location error", "Could not get your current location.");
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // Type a place name and search it as a free-form point (built-in geocoder).
+  const searchAsPlace = async (field: Field, text: string) => {
+    try {
+      const results = await Location.geocodeAsync(text);
+      if (!results.length) {
+        Alert.alert("Not found", `Could not find "${text}" on the map.`);
+        return;
+      }
+      const { latitude, longitude } = results[0];
+      setEndpoint(field, { kind: "point", lat: latitude, lon: longitude, label: text });
+    } catch {
+      Alert.alert("Search failed", "Place search is unavailable right now.");
+    }
+  };
+
+  const openMapPicker = (field: Field) => {
+    setMapPickerField(field);
+    const cur = field === "origin" ? origin : destination;
+    setMapPoint(cur && cur.kind === "point" ? { lat: cur.lat, lon: cur.lon } : null);
+  };
+
+  const confirmMapPoint = async () => {
+    if (!mapPickerField || !mapPoint) {
+      setMapPickerField(null);
+      return;
+    }
+    let label = "Selected point";
+    try {
+      const [place] = await Location.reverseGeocodeAsync({ latitude: mapPoint.lat, longitude: mapPoint.lon });
+      if (place) label = place.name ?? place.street ?? place.district ?? label;
+    } catch {}
+    setEndpoint(mapPickerField, { kind: "point", lat: mapPoint.lat, lon: mapPoint.lon, label });
+    setMapPickerField(null);
+  };
+
+  const buildRequest = (): JourneyRequest | null => {
+    if (!origin || !destination) return null;
+    const req: JourneyRequest = { preference };
+    if (origin.kind === "stop") req.originStopId = origin.stop.stopId;
+    else {
+      req.originLat = origin.lat;
+      req.originLon = origin.lon;
+    }
+    if (destination.kind === "stop") req.destinationStopId = destination.stop.stopId;
+    else {
+      req.destLat = destination.lat;
+      req.destLon = destination.lon;
+    }
+    return req;
   };
 
   const handleSearch = async () => {
-    if (!originStop || !destinationStop) {
-      Alert.alert("Pick stops", "Select both an origin and a destination stop.");
+    const req = buildRequest();
+    if (!req) {
+      Alert.alert("Pick both ends", "Select an origin and a destination.");
       return;
     }
     try {
-      const result = await planJourney.mutateAsync({
-        originStopId: originStop.stopId,
-        destinationStopId: destinationStop.stopId,
-      });
+      const result = await planJourney.mutateAsync(req);
       setJourneys(result.journeys);
       setSelectedRank(result.journeys[0]?.rank ?? null);
     } catch (error) {
@@ -91,15 +192,24 @@ export default function RouteScreen() {
   };
 
   const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 16 },
-    header: { flexDirection: "row", alignItems: "center", marginBottom: 24, marginTop: 16 },
+    header: { flexDirection: "row", alignItems: "center", marginBottom: 20, marginTop: 16 },
     headerTitle: { fontSize: 18, fontWeight: "700", color: colors.foreground, flex: 1, textAlign: "center" },
-    fromToContainer: { marginBottom: 24, gap: 12 },
+    fromToContainer: { marginBottom: 12, gap: 12 },
     swapButton: { position: "absolute", right: 12, top: 16, width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, justifyContent: "center", alignItems: "center", zIndex: 10 },
+    fieldActions: { flexDirection: "row", gap: 16, marginTop: 4, marginBottom: 8 },
+    fieldAction: { flexDirection: "row", alignItems: "center", gap: 4 },
+    fieldActionText: { fontSize: 12, color: colors.primary, fontWeight: "600" },
     popularStopsLabel: { fontSize: 14, fontWeight: "700", color: colors.foreground, marginBottom: 12 },
-    popularStopsContainer: { flexDirection: "row", gap: 8, marginBottom: 24, flexWrap: "wrap" },
+    popularStopsContainer: { flexDirection: "row", gap: 8, marginBottom: 16, flexWrap: "wrap" },
     stopPill: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.primary, backgroundColor: "transparent" },
+    placePill: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primary },
     stopPillText: { fontSize: 12, fontWeight: "600", color: colors.foreground },
+    placePillText: { fontSize: 12, fontWeight: "600", color: colors.background },
+    prefRow: { flexDirection: "row", gap: 8, marginBottom: 16, flexWrap: "wrap" },
+    prefPill: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
+    prefPillActive: { borderColor: colors.primary, backgroundColor: colors.primary },
+    prefText: { fontSize: 12, fontWeight: "600", color: colors.foreground },
+    prefTextActive: { fontSize: 12, fontWeight: "600", color: colors.background },
     resultCard: { marginBottom: 16, borderLeftWidth: 3, borderLeftColor: colors.border },
     resultCardSelected: { borderLeftColor: colors.primary },
     mapContainer: { marginTop: 20, marginBottom: 4 },
@@ -110,53 +220,113 @@ export default function RouteScreen() {
     confidenceBadge: { paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4, fontSize: 10, fontWeight: "600", backgroundColor: colors.primary, color: colors.background },
     legRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
     legText: { fontSize: 13, color: colors.foreground, flex: 1 },
+    legOperator: { fontSize: 11, color: colors.muted },
     legSubText: { fontSize: 12, color: colors.muted, flex: 1 },
     legEta: { fontSize: 12, color: colors.muted },
     emptyText: { fontSize: 14, color: colors.muted, textAlign: "center", marginTop: 24 },
+    mapModal: { flex: 1, backgroundColor: colors.background },
+    mapModalBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16 },
+    mapModalTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground },
+    mapPin: { fontSize: 13, color: colors.muted, textAlign: "center", paddingBottom: 8 },
   });
+
+  const legMinutes = (secs: number) => Math.max(1, Math.round(secs / 60));
 
   return (
     <ScreenContainer containerClassName="bg-background">
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView showsVerticalScrollIndicator={false} style={{ paddingHorizontal: 16 }}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Plan Your Route</Text>
         </View>
 
         <View style={styles.fromToContainer}>
-          <TextInput label="From" placeholder="Origin stop" value={fromText} onChangeText={handleFromChange} icon="location-on" />
+          <View>
+            <TextInput
+              label="From"
+              placeholder="Origin stop or place"
+              value={fromText}
+              onChangeText={(t) => handleTextChange("origin", t)}
+              onFocus={() => setActiveField("origin")}
+              icon="location-on"
+            />
+            <View style={styles.fieldActions}>
+              <Pressable style={styles.fieldAction} onPress={() => useCurrentLocation("origin")}>
+                <MaterialIcons name="my-location" size={14} color={colors.primary} />
+                <Text style={styles.fieldActionText}>{locating ? "Locating..." : "Current"}</Text>
+              </Pressable>
+              <Pressable style={styles.fieldAction} onPress={() => openMapPicker("origin")}>
+                <MaterialIcons name="map" size={14} color={colors.primary} />
+                <Text style={styles.fieldActionText}>Map</Text>
+              </Pressable>
+            </View>
+          </View>
+
           <Pressable style={styles.swapButton} onPress={handleSwap}>
             <MaterialIcons name="swap-vert" size={20} color={colors.primary} />
           </Pressable>
-          <TextInput label="To" placeholder="Where are you going?" value={toText} onChangeText={handleToChange} icon="location-on" />
+
+          <View>
+            <TextInput
+              label="To"
+              placeholder="Where are you going?"
+              value={toText}
+              onChangeText={(t) => handleTextChange("destination", t)}
+              onFocus={() => setActiveField("destination")}
+              icon="location-on"
+            />
+            <View style={styles.fieldActions}>
+              <Pressable style={styles.fieldAction} onPress={() => useCurrentLocation("destination")}>
+                <MaterialIcons name="my-location" size={14} color={colors.primary} />
+                <Text style={styles.fieldActionText}>Current</Text>
+              </Pressable>
+              <Pressable style={styles.fieldAction} onPress={() => openMapPicker("destination")}>
+                <MaterialIcons name="map" size={14} color={colors.primary} />
+                <Text style={styles.fieldActionText}>Map</Text>
+              </Pressable>
+            </View>
+          </View>
         </View>
 
-        {(!originStop || !destinationStop) && (
+        {!activeResolved && (
           <>
             <Text style={styles.popularStopsLabel}>{suggestionsLabel}</Text>
             <View style={styles.popularStopsContainer}>
               {stopsLoading && <Text style={styles.legSubText}>Loading stops...</Text>}
-              {!stopsLoading && suggestions.length === 0 && (
-                <Text style={styles.legSubText}>No stops found</Text>
-              )}
               {suggestions.map((stop) => (
                 <Pressable key={stop.stopId} style={styles.stopPill} onPress={() => selectStop(stop)}>
                   <Text style={styles.stopPillText}>{stop.name}</Text>
                 </Pressable>
               ))}
+              {query.length > 2 && (
+                <Pressable style={styles.placePill} onPress={() => searchAsPlace(activeField, query)}>
+                  <Text style={styles.placePillText}>Search &quot;{query}&quot; as place</Text>
+                </Pressable>
+              )}
             </View>
           </>
         )}
 
-        <Button
-          onPress={handleSearch}
-          fullWidth
-          disabled={!originStop || !destinationStop || planJourney.isPending}
-        >
+        <View style={styles.prefRow}>
+          {PREFERENCES.map((p) => {
+            const active = preference === p.key;
+            return (
+              <Pressable
+                key={p.key}
+                style={[styles.prefPill, active && styles.prefPillActive]}
+                onPress={() => setPreference(p.key)}
+              >
+                <Text style={active ? styles.prefTextActive : styles.prefText}>{p.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Button onPress={handleSearch} fullWidth disabled={!origin || !destination || planJourney.isPending}>
           {planJourney.isPending ? "Searching..." : "Search Routes"}
         </Button>
 
         {journeys && journeys.length === 0 && (
-          <Text style={styles.emptyText}>No journeys found between these stops.</Text>
+          <Text style={styles.emptyText}>No journeys found between these points.</Text>
         )}
 
         {journeys && journeys.length > 0 && (
@@ -187,6 +357,9 @@ export default function RouteScreen() {
                     ? "Direct"
                     : `${journey.numTransfers} transfer${journey.numTransfers > 1 ? "s" : ""}`}
                 </Text>
+                {journey.totalWalkMeters > 0 && (
+                  <Text style={styles.badge}>{Math.round(journey.totalWalkMeters)}m walk</Text>
+                )}
                 <Text style={styles.confidenceBadge}>{journey.confidence}</Text>
               </View>
             </View>
@@ -194,10 +367,18 @@ export default function RouteScreen() {
               leg.type === "RIDE" ? (
                 <View key={index} style={styles.legRow}>
                   <MaterialIcons name="directions-bus" size={16} color={colors.primary} />
-                  <Text style={styles.legText}>
-                    {leg.routeName}: {leg.boardStopName} → {leg.alightStopName}
-                  </Text>
-                  <Text style={styles.legEta}>{Math.round(leg.etaSeconds / 60)} min</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.legText}>
+                      {leg.routeName}
+                      {leg.operatorName ? (
+                        <Text style={styles.legOperator}> · {leg.operatorName}</Text>
+                      ) : null}
+                    </Text>
+                    <Text style={styles.legSubText}>
+                      {leg.boardStopName} → {leg.alightStopName}
+                    </Text>
+                  </View>
+                  <Text style={styles.legEta}>{legMinutes(leg.etaSeconds)} min</Text>
                 </View>
               ) : (
                 <View key={index} style={styles.legRow}>
@@ -207,7 +388,9 @@ export default function RouteScreen() {
                     color={colors.muted}
                   />
                   <Text style={styles.legSubText}>
-                    {leg.type === "WALK" ? "Walk" : "Transfer"} · {Math.round(leg.etaSeconds / 60)} min
+                    {leg.type === "WALK"
+                      ? `Walk ${leg.walkMeters ? Math.round(leg.walkMeters) + "m" : ""} · ${legMinutes(leg.walkSeconds || leg.etaSeconds)} min`
+                      : `Transfer · ${legMinutes(leg.waitSeconds || leg.etaSeconds)} min`}
                   </Text>
                 </View>
               )
@@ -215,6 +398,34 @@ export default function RouteScreen() {
           </Card>
         ))}
       </ScrollView>
+
+      <Modal visible={mapPickerField !== null} animationType="slide" onRequestClose={() => setMapPickerField(null)}>
+        <View style={styles.mapModal}>
+          <View style={styles.mapModalBar}>
+            <Pressable onPress={() => setMapPickerField(null)}>
+              <Text style={{ color: colors.muted, fontSize: 15 }}>Cancel</Text>
+            </Pressable>
+            <Text style={styles.mapModalTitle}>Tap to set {mapPickerField}</Text>
+            <Pressable onPress={confirmMapPoint} disabled={!mapPoint}>
+              <Text style={{ color: mapPoint ? colors.primary : colors.muted, fontSize: 15, fontWeight: "700" }}>
+                Done
+              </Text>
+            </Pressable>
+          </View>
+          <MapView
+            style={{ flex: 1 }}
+            initialRegion={KATHMANDU}
+            onPress={(e) =>
+              setMapPoint({ lat: e.nativeEvent.coordinate.latitude, lon: e.nativeEvent.coordinate.longitude })
+            }
+          >
+            {mapPoint && <Marker coordinate={{ latitude: mapPoint.lat, longitude: mapPoint.lon }} />}
+          </MapView>
+          <Text style={styles.mapPin}>
+            {mapPoint ? "Point selected — tap Done" : "Tap anywhere on the map to drop a pin"}
+          </Text>
+        </View>
+      </Modal>
     </ScreenContainer>
   );
 }

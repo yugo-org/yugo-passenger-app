@@ -67,6 +67,33 @@ export function JourneyMap({ journey, height = 260 }: JourneyMapProps) {
     [rideLegs],
   );
 
+  // Walking legs (e.g. the egress walk to the destination point). May have no `path`,
+  // so fall back to a straight line between the leg's start and end points.
+  const walkLines = useMemo(
+    () =>
+      (journey?.legs ?? [])
+        .map((leg, index) => {
+          if (leg.type !== "WALK") return null;
+          let coords = legCoordinates(leg.path);
+          if (coords.length < 2 && leg.start && leg.end) {
+            coords = [
+              { latitude: leg.start.lat, longitude: leg.start.lon },
+              { latitude: leg.end.lat, longitude: leg.end.lon },
+            ];
+          }
+          return coords.length >= 2 ? { key: `walk-${index}`, coords } : null;
+        })
+        .filter((l): l is { key: string; coords: LatLng[] } => l !== null),
+    [journey],
+  );
+
+  // Final destination marker (end of the last leg — the actual place, not just a stop).
+  const destMarker = useMemo(() => {
+    const legs = journey?.legs ?? [];
+    const last = legs[legs.length - 1];
+    return last?.end ? { latitude: last.end.lat, longitude: last.end.lon } : null;
+  }, [journey]);
+
   const stopMarkers = useMemo(() => {
     const markers: { key: string; coord: LatLng; title: string }[] = [];
     for (const [index, leg] of rideLegs.entries()) {
@@ -89,9 +116,13 @@ export function JourneyMap({ journey, height = 260 }: JourneyMapProps) {
   }, [rideLegs]);
 
   const region = useMemo(() => {
-    const all = [...legLines.flatMap((line) => line.coords), ...stopMarkers.map((m) => m.coord)];
+    const all = [
+      ...legLines.flatMap((line) => line.coords),
+      ...walkLines.flatMap((line) => line.coords),
+      ...stopMarkers.map((m) => m.coord),
+    ];
     return regionForPoints(all);
-  }, [legLines, stopMarkers]);
+  }, [legLines, walkLines, stopMarkers]);
 
   return (
     <View style={[styles.container, { height, borderColor: colors.border }]}>
@@ -112,9 +143,19 @@ export function JourneyMap({ journey, height = 260 }: JourneyMapProps) {
             strokeWidth={4}
           />
         ))}
+        {walkLines.map((line) => (
+          <Polyline
+            key={line.key}
+            coordinates={line.coords}
+            strokeColor={colors.muted}
+            strokeWidth={3}
+            lineDashPattern={[6, 6]}
+          />
+        ))}
         {stopMarkers.map((marker) => (
           <Marker key={marker.key} coordinate={marker.coord} title={marker.title} />
         ))}
+        {destMarker && <Marker coordinate={destMarker} title="Destination" pinColor="red" />}
         {(buses ?? []).map((bus) => (
           <Marker
             key={bus.busId}
