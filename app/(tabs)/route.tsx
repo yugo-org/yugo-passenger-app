@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/card";
 import { useStops } from "@/hooks/queries/use-routes";
 import { JourneyMap } from "@/components/journey-map";
 import { usePlanJourney } from "@/hooks/queries/use-journey";
+import { searchPlaces, resolvePlace } from "@/lib/api/services/places.service";
 import { ApiError } from "@/lib/api/client";
 import type { Journey, JourneyRequest, RankPreference, Stop } from "@/lib/api/types";
 import * as Location from "expo-location";
@@ -139,16 +140,34 @@ export default function RouteScreen() {
     }
   };
 
-  // Type a place name and search it as a free-form point (built-in geocoder).
+  // Type a place name and search it as a free-form point.
+  // Uses the yugo places proxy (Baato + OSM fallback, key server-side); falls back to the
+  // on-device geocoder only if the proxy is unreachable.
   const searchAsPlace = async (field: Field, text: string) => {
     try {
-      const results = await Location.geocodeAsync(text);
-      if (!results.length) {
-        Alert.alert("Not found", `Could not find "${text}" on the map.`);
+      const results = await searchPlaces(text);
+      const first = results[0];
+      if (first) {
+        let lat = first.lat;
+        let lon = first.lon;
+        // Baato suggestions have no coords — resolve the chosen one.
+        if ((lat == null || lon == null) && first.placeId != null) {
+          const resolved = await resolvePlace(first.placeId);
+          lat = resolved?.lat ?? null;
+          lon = resolved?.lon ?? null;
+        }
+        if (lat != null && lon != null) {
+          setEndpoint(field, { kind: "point", lat, lon, label: first.name || text });
+          return;
+        }
+      }
+      // Fallback: on-device geocoder
+      const geo = await Location.geocodeAsync(text);
+      if (geo.length) {
+        setEndpoint(field, { kind: "point", lat: geo[0].latitude, lon: geo[0].longitude, label: text });
         return;
       }
-      const { latitude, longitude } = results[0];
-      setEndpoint(field, { kind: "point", lat: latitude, lon: longitude, label: text });
+      Alert.alert("Not found", `Could not find "${text}" on the map.`);
     } catch {
       Alert.alert("Search failed", "Place search is unavailable right now.");
     }
