@@ -253,12 +253,12 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.greeting}>Hello, {user.fullName.split(" ")[0]}</Text>
+            <Text style={styles.greeting}>Namaste, {user.fullName.split(" ")[0]}</Text>
             <Text style={styles.subGreeting}>Ready to ride?</Text>
           </View>
           <Pressable
             style={styles.profileButton}
-            onPress={() => router.push("./profile")}
+            onPress={() => router.push("/profile")}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Open profile"

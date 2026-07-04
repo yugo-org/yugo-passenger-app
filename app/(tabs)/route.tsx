@@ -1,3 +1,4 @@
+import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import {
@@ -13,7 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button } from "@/components/ui/button";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { TextInput } from "@/components/ui/text-input";
 import { Card } from "@/components/ui/card";
 import { useStops } from "@/hooks/queries/use-routes";
@@ -23,7 +24,7 @@ import { searchPlaces, resolvePlace } from "@/lib/api/services/places.service";
 import { ApiError } from "@/lib/api/client";
 import type { Journey, JourneyRequest, RankPreference, Stop } from "@/lib/api/types";
 import * as Location from "expo-location";
-import MapView, { Marker } from "react-native-maps";
+import { PointPickerMap } from "@/components/point-picker-map";
 
 // An endpoint is either a known transit stop or a free-form point (place / GPS / map tap).
 type Endpoint =
@@ -67,7 +68,6 @@ export default function RouteScreen() {
   // Map picker
   const [mapPickerField, setMapPickerField] = useState<Field | null>(null);
   const [mapPoint, setMapPoint] = useState<{ lat: number; lon: number } | null>(null);
-  const pickerMapRef = useRef<MapView>(null);
 
   const stops = stopsPage?.content ?? [];
   const popularStops = stops.slice(0, 4);
@@ -225,8 +225,6 @@ export default function RouteScreen() {
   };
 
   const styles = StyleSheet.create({
-    header: { flexDirection: "row", alignItems: "center", marginBottom: 20, marginTop: 16 },
-    headerTitle: { fontSize: 18, fontWeight: "700", color: colors.foreground, flex: 1, textAlign: "center" },
     fromToContainer: { marginBottom: 12, gap: 12 },
     swapButton: { position: "absolute", right: 12, top: 16, width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, justifyContent: "center", alignItems: "center", zIndex: 10 },
     fieldActions: { flexDirection: "row", gap: 16, marginTop: 4, marginBottom: 8 },
@@ -274,9 +272,8 @@ export default function RouteScreen() {
   return (
     <ScreenContainer containerClassName="bg-background">
       <ScrollView showsVerticalScrollIndicator={false} style={{ paddingHorizontal: 16 }}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Plan Your Route</Text>
-        </View>
+        {/* Parent ScrollView already applies 16px horizontal padding. */}
+        <AppHeader title="Plan your route" style={{ paddingHorizontal: 0 }} />
 
         <View style={styles.fromToContainer}>
           <View>
@@ -494,17 +491,7 @@ export default function RouteScreen() {
               </Text>
             </Pressable>
           </View>
-          <MapView
-            ref={pickerMapRef}
-            style={{ flex: 1 }}
-            initialRegion={KATHMANDU}
-            onMapReady={() => pickerMapRef.current?.animateToRegion(KATHMANDU, 0)}
-            onPress={(e) =>
-              setMapPoint({ lat: e.nativeEvent.coordinate.latitude, lon: e.nativeEvent.coordinate.longitude })
-            }
-          >
-            {mapPoint && <Marker coordinate={{ latitude: mapPoint.lat, longitude: mapPoint.lon }} />}
-          </MapView>
+          <PointPickerMap initialRegion={KATHMANDU} point={mapPoint} onPick={setMapPoint} />
           <Text style={styles.mapPin}>
             {mapPoint ? "Point selected — tap Done" : "Tap anywhere on the map to drop a pin"}
           </Text>

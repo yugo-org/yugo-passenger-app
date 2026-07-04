@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useState } from "react";
+import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
 import { Button } from "@/components/ui/button";
 import { useColors } from "@/hooks/use-colors";
@@ -89,7 +90,6 @@ export default function WalletScreen() {
       padding: isSmallScreen ? 20 : 24,
       marginHorizontal: horizontalPadding,
       marginBottom: 24,
-      marginTop: 16,
       overflow: "hidden",
     },
     walletCardContent: {
@@ -303,6 +303,8 @@ export default function WalletScreen() {
           />
         }
       >
+        <AppHeader title="Wallet" subtitle="Balance and transactions" />
+
         {/* Wallet Card */}
         <LinearGradient
           colors={[colors.primary, colors.primaryLight]}

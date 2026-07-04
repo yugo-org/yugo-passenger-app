@@ -18,6 +18,11 @@ const MAPPING = {
   "paperplane.fill": "send",
   "chevron.left.forwardslash.chevron.right": "code",
   "chevron.right": "chevron-right",
+  "chevron.left": "chevron-left",
+  "map.fill": "map",
+  "qrcode.viewfinder": "qr-code-scanner",
+  "clock.fill": "schedule",
+  "wallet.pass.fill": "account-balance-wallet",
 } as IconMapping;
 
 /**

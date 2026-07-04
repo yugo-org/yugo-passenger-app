@@ -31,6 +31,7 @@ export default function RootLayout() {
                 <Stack.Screen name="signup" options={{ presentation: "fullScreenModal" }} />
                 <Stack.Screen name="forgot-password" options={{ presentation: "fullScreenModal" }} />
                 <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="profile" />
               </Stack>
               <StatusBar style="auto" />
             </AuthProvider>

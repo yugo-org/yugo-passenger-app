@@ -8,6 +8,7 @@ import {
   RefreshControl,
   ActivityIndicator,
 } from "react-native";
+import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useTrips } from "@/hooks/queries/use-trips";
@@ -48,22 +49,6 @@ export default function TripsScreen() {
     container: {
       flex: 1,
       backgroundColor: colors.background,
-    },
-    header: {
-      paddingHorizontal: horizontalPadding,
-      paddingTop: 12,
-      paddingBottom: 16,
-      marginBottom: 8,
-    },
-    headerTitle: {
-      fontSize: isSmallScreen ? 24 : 28,
-      fontWeight: "700",
-      color: colors.foreground,
-      marginBottom: 4,
-    },
-    headerSubtitle: {
-      fontSize: isSmallScreen ? 12 : 13,
-      color: colors.muted,
     },
     filterContainer: {
       flexDirection: "row",
@@ -221,11 +206,7 @@ export default function TripsScreen() {
           />
         }
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>My Trips</Text>
-          <Text style={styles.headerSubtitle}>View your travel history</Text>
-        </View>
+        <AppHeader title="My Trips" subtitle="Your travel history" />
 
         {/* Stats */}
         <View style={styles.statsContainer}>
