@@ -24,15 +24,38 @@ interface LatLng {
 
 function legCoordinates(path: number[][] | null): LatLng[] {
   if (!path) return [];
-  return path
-    .filter((pair) => Array.isArray(pair) && pair.length >= 2)
-    .map(([lat, lon]) => ({ latitude: lat, longitude: lon }));
+  const pairs = path.filter(
+    (pair) =>
+      Array.isArray(pair) &&
+      pair.length >= 2 &&
+      Number.isFinite(pair[0]) &&
+      Number.isFinite(pair[1]),
+  );
+  if (pairs.length === 0) return [];
+
+  // The backend serializes paths GeoJSON-style ([lon, lat]) despite docs
+  // claiming [lat, lon]. Detect per path: for Nepal, latitude ≈ 26–31 and
+  // longitude ≈ 80–89, so whichever element averages inside the latitude
+  // band is the latitude.
+  const avg = (index: 0 | 1) => pairs.reduce((sum, pair) => sum + pair[index], 0) / pairs.length;
+  const firstIsLat = avg(0) >= 20 && avg(0) <= 35 && !(avg(1) >= 20 && avg(1) <= 35);
+
+  return pairs
+    .map(([a, b]) => (firstIsLat ? { latitude: a, longitude: b } : { latitude: b, longitude: a }))
+    .filter((c) => Math.abs(c.latitude) <= 90 && Math.abs(c.longitude) <= 180);
 }
 
 function regionForPoints(points: LatLng[]): Region {
-  if (points.length === 0) return KATHMANDU;
-  const lats = points.map((p) => p.latitude);
-  const lons = points.map((p) => p.longitude);
+  const valid = points.filter(
+    (p) =>
+      Number.isFinite(p.latitude) &&
+      Number.isFinite(p.longitude) &&
+      Math.abs(p.latitude) <= 90 &&
+      Math.abs(p.longitude) <= 180,
+  );
+  if (valid.length === 0) return KATHMANDU;
+  const lats = valid.map((p) => p.latitude);
+  const lons = valid.map((p) => p.longitude);
   const minLat = Math.min(...lats);
   const maxLat = Math.max(...lats);
   const minLon = Math.min(...lons);
@@ -40,8 +63,9 @@ function regionForPoints(points: LatLng[]): Region {
   return {
     latitude: (minLat + maxLat) / 2,
     longitude: (minLon + maxLon) / 2,
-    latitudeDelta: Math.max(0.02, (maxLat - minLat) * 1.5),
-    longitudeDelta: Math.max(0.02, (maxLon - minLon) * 1.5),
+    // Clamp so one bad point can never zoom out to a world view.
+    latitudeDelta: Math.min(1, Math.max(0.02, (maxLat - minLat) * 1.5)),
+    longitudeDelta: Math.min(1, Math.max(0.02, (maxLon - minLon) * 1.5)),
   };
 }
 
