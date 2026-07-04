@@ -14,6 +14,7 @@ import { useColors } from "@/hooks/use-colors";
 import { useTrips } from "@/hooks/queries/use-trips";
 import type { TripResponse } from "@/lib/api/types";
 import { MaterialIcons } from "@expo/vector-icons";
+import { useRouter, type Href } from "expo-router";
 import { useState } from "react";
 
 function tripFare(trip: TripResponse): number | null {
@@ -22,6 +23,7 @@ function tripFare(trip: TripResponse): number | null {
 
 export default function TripsScreen() {
   const colors = useColors();
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const { data, isLoading, refetch } = useTrips();
   const [filterType, setFilterType] = useState<"all" | "completed" | "ongoing">("all");
@@ -286,7 +288,11 @@ export default function TripsScreen() {
               const started = new Date(trip.startedAt);
               const fare = tripFare(trip);
               return (
-                <View key={trip.tripId} style={styles.tripCard}>
+                <Pressable
+                  key={trip.tripId}
+                  style={styles.tripCard}
+                  onPress={() => router.push(`/trip/${trip.tripId}` as Href)}
+                >
                   <View style={styles.tripIconContainer}>
                     <MaterialIcons
                       name="directions-bus"
@@ -320,7 +326,7 @@ export default function TripsScreen() {
                     </Text>
                     <Text style={styles.tripFareLabel}>Fare</Text>
                   </View>
-                </View>
+                </Pressable>
               );
             })}
           </View>

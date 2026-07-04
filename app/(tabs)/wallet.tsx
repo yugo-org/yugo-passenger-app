@@ -327,17 +327,11 @@ export default function WalletScreen() {
             </View>
             <View style={styles.walletButtons}>
               <Pressable
-                style={[styles.walletButton, styles.topUpButton]}
+                style={[styles.walletButton, styles.topUpButton, { flex: 1 }]}
                 onPress={() => setShowTopUpModal(true)}
                 accessibilityRole="button"
               >
                 <Text style={styles.topUpButtonText}>Top Up</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.walletButton, styles.sendButton]}
-                accessibilityRole="button"
-              >
-                <Text style={styles.sendButtonText}>Send</Text>
               </Pressable>
             </View>
           </View>
