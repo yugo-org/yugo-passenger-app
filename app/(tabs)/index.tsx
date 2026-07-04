@@ -8,7 +8,7 @@ import {
   RefreshControl,
   ActivityIndicator,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
@@ -316,6 +316,14 @@ export default function HomeScreen() {
           >
             <MaterialIcons name="cell-tower" size={isSmallScreen ? 24 : 28} color={colors.primary} />
             <Text style={styles.quickActionLabel}>Tap to Ride</Text>
+          </Pressable>
+          <Pressable
+            style={styles.quickActionButton}
+            accessibilityRole="button"
+            onPress={() => router.push("/live-buses" as Href)}
+          >
+            <MaterialIcons name="directions-bus" size={isSmallScreen ? 24 : 28} color={colors.primary} />
+            <Text style={styles.quickActionLabel}>Live Buses</Text>
           </Pressable>
           <Pressable
             style={styles.quickActionButton}

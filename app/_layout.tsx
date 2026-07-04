@@ -34,6 +34,7 @@ export default function RootLayout() {
                 <Stack.Screen name="profile" />
                 <Stack.Screen name="trip/[tripId]" />
                 <Stack.Screen name="kyc" />
+                <Stack.Screen name="live-buses" />
               </Stack>
               <StatusBar style="auto" />
             </AuthProvider>
