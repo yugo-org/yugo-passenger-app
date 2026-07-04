@@ -314,6 +314,17 @@ export interface BusPosition {
   observedAt: string;
 }
 
+/** Fleet-wide live status (all active buses, any route). lat/lon null when never seen. */
+export interface FleetPosition {
+  busId: string;
+  routeId: string | null;
+  assignedAt: string | null;
+  lat: number | null;
+  lon: number | null;
+  lastSeen: string | null;
+  online: boolean;
+}
+
 // ---------- Tap tokens (yugo-token) ----------
 
 export interface QrTokenResponse {

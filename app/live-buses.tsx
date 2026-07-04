@@ -6,7 +6,9 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
 import { useRoutes, useRouteDetail } from "@/hooks/queries/use-routes";
-import { useRouteBusPositions } from "@/hooks/queries/use-tracking";
+import { useRouteBusPositions, useAllBusPositions } from "@/hooks/queries/use-tracking";
+
+const ALL = "ALL";
 
 const KATHMANDU: Region = { latitude: 27.7089, longitude: 85.3206, latitudeDelta: 0.12, longitudeDelta: 0.12 };
 
@@ -44,15 +46,32 @@ export default function LiveBusesScreen() {
   const { data: routesPage, isLoading: routesLoading } = useRoutes();
   const routes = routesPage?.content ?? [];
 
-  const [routeId, setRouteId] = useState<string | null>(null);
-  const activeRouteId = routeId ?? routes[0]?.routeId ?? null;
+  // selection: ALL sentinel = fleet-wide view, otherwise a routeId
+  const [selection, setSelection] = useState<string | null>(null);
+  const effective = selection ?? routes[0]?.routeId ?? null;
+  const allMode = effective === ALL;
+  const activeRouteId = allMode ? null : effective;
 
   const { data: detail } = useRouteDetail(activeRouteId);
-  const { data: buses } = useRouteBusPositions(activeRouteId);
+  const { data: routeBuses } = useRouteBusPositions(activeRouteId);
+  const { data: fleet } = useAllBusPositions(allMode);
 
-  const path = useMemo(() => parsePath(detail?.path ?? null), [detail]);
-  const region = useMemo(() => regionFor(path), [path]);
-  const busList = buses ?? [];
+  const path = useMemo(() => (allMode ? [] : parsePath(detail?.path ?? null)), [allMode, detail]);
+
+  // Unified marker list — route mode uses per-route positions, all mode uses the fleet.
+  const markers = useMemo(() => {
+    if (allMode) {
+      return (fleet ?? [])
+        .filter((b) => b.lat != null && b.lon != null)
+        .map((b) => ({ busId: b.busId, latitude: b.lat as number, longitude: b.lon as number, seen: b.lastSeen }));
+    }
+    return (routeBuses ?? []).map((b) => ({ busId: b.busId, latitude: b.lat, longitude: b.lon, seen: b.observedAt }));
+  }, [allMode, fleet, routeBuses]);
+
+  const region = useMemo(
+    () => regionFor(path.length >= 2 ? path : markers),
+    [path, markers],
+  );
 
   const styles = StyleSheet.create({
     header: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 12, paddingHorizontal: 16 },
@@ -83,13 +102,19 @@ export default function LiveBusesScreen() {
         ) : (
           <>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+              <Pressable
+                style={[styles.chip, allMode && styles.chipActive]}
+                onPress={() => setSelection(ALL)}
+              >
+                <Text style={allMode ? styles.chipTextActive : styles.chipText}>All buses</Text>
+              </Pressable>
               {routes.map((r) => {
-                const active = r.routeId === activeRouteId;
+                const active = r.routeId === effective;
                 return (
                   <Pressable
                     key={r.routeId}
                     style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => setRouteId(r.routeId)}
+                    onPress={() => setSelection(r.routeId)}
                   >
                     <Text style={active ? styles.chipTextActive : styles.chipText}>{r.code}</Text>
                   </Pressable>
@@ -99,9 +124,9 @@ export default function LiveBusesScreen() {
 
             <View style={styles.banner}>
               <Text style={styles.bannerText}>
-                {busList.length > 0
-                  ? `${busList.length} bus${busList.length > 1 ? "es" : ""} live on this route`
-                  : "No buses reporting on this route right now"}
+                {markers.length > 0
+                  ? `${markers.length} bus${markers.length > 1 ? "es" : ""} live ${allMode ? "across all routes" : "on this route"}`
+                  : `No buses reporting ${allMode ? "right now" : "on this route right now"}`}
               </Text>
             </View>
 
@@ -116,12 +141,12 @@ export default function LiveBusesScreen() {
                 {path.length >= 2 && (
                   <Polyline coordinates={path} strokeColor={colors.primary} strokeWidth={4} />
                 )}
-                {busList.map((b) => (
+                {markers.map((b) => (
                   <Marker
                     key={b.busId}
-                    coordinate={{ latitude: b.lat, longitude: b.lon }}
+                    coordinate={{ latitude: b.latitude, longitude: b.longitude }}
                     title={`Bus ${b.busId}`}
-                    description={`Last seen ${new Date(b.observedAt).toLocaleTimeString()}`}
+                    description={b.seen ? `Last seen ${new Date(b.seen).toLocaleTimeString()}` : "Live"}
                     pinColor="green"
                   />
                 ))}

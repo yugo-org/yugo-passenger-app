@@ -11,3 +11,13 @@ export function useRouteBusPositions(routeId: string | null) {
     refetchInterval: 15_000,
   });
 }
+
+/** All live buses fleet-wide, polled every 12s. Enable only when the "All" view is active. */
+export function useAllBusPositions(enabled: boolean) {
+  return useQuery({
+    queryKey: ["tracking", "fleet"],
+    queryFn: () => trackingService.getAllBusPositions(),
+    enabled,
+    refetchInterval: 12_000,
+  });
+}
