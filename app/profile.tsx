@@ -9,7 +9,7 @@ import {
   Alert,
 } from "react-native";
 import { useState } from "react";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import Constants from "expo-constants";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ScreenContainer } from "@/components/screen-container";
@@ -209,11 +209,17 @@ export default function ProfileScreen() {
               {user?.userType ? USER_TYPE_LABELS[user.userType] : "—"}
             </Text>
           </View>
-          <View style={styles.infoRow}>
+          <Pressable
+            style={styles.infoRow}
+            onPress={() => router.push("/kyc" as Href)}
+            accessibilityRole="button"
+            accessibilityLabel="Verify account"
+          >
             <MaterialIcons name="verified-user" size={20} color={colors.muted} />
             <Text style={styles.infoLabel}>KYC status</Text>
             <Text style={styles.infoValue}>{user?.kycStatus ?? "—"}</Text>
-          </View>
+            <MaterialIcons name="chevron-right" size={20} color={colors.muted} />
+          </Pressable>
           <View style={styles.infoRow}>
             <MaterialIcons name="event" size={20} color={colors.muted} />
             <Text style={styles.infoLabel}>Member since</Text>

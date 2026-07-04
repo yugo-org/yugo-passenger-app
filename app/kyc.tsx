@@ -1,0 +1,165 @@
+import { View, Text, ScrollView, StyleSheet, Pressable, Alert, ActivityIndicator, Image } from "react-native";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import * as ImagePicker from "expo-image-picker";
+import { useQuery } from "@tanstack/react-query";
+import { MaterialIcons } from "@expo/vector-icons";
+import { ScreenContainer } from "@/components/screen-container";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { useColors } from "@/hooks/use-colors";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import * as verification from "@/lib/api/services/verification.service";
+import type { DocumentType, VerificationRequestType } from "@/lib/api/types";
+
+const OPTIONS: {
+  key: VerificationRequestType;
+  label: string;
+  doc: DocumentType;
+  hint: string;
+}[] = [
+  { key: "STUDENT_DISCOUNT", label: "Student discount", doc: "STUDENT_ID", hint: "Upload your student ID card" },
+  { key: "SENIOR_DISCOUNT", label: "Senior citizen discount", doc: "SENIOR_CITIZEN_ID", hint: "Upload your senior citizen ID" },
+  { key: "DISABILITY_DISCOUNT", label: "Disability discount", doc: "DISABILITY_CERTIFICATE", hint: "Upload your disability certificate" },
+  { key: "IDENTITY_VERIFICATION", label: "Verify my identity", doc: "CITIZENSHIP", hint: "Upload your citizenship" },
+];
+
+function statusColor(status: string | undefined, colors: ReturnType<typeof useColors>) {
+  switch ((status ?? "").toUpperCase()) {
+    case "APPROVED": return colors.success;
+    case "REJECTED": return "#ef4444";
+    default: return colors.muted;
+  }
+}
+
+export default function KycScreen() {
+  const colors = useColors();
+  const router = useRouter();
+  const user = useAuthStore((s) => s.user);
+
+  const [selected, setSelected] = useState<VerificationRequestType>("STUDENT_DISCOUNT");
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const requests = useQuery({
+    queryKey: ["verification", user?.id],
+    queryFn: () => verification.getVerificationRequests(user!.id),
+    enabled: !!user?.id,
+  });
+
+  const option = OPTIONS.find((o) => o.key === selected)!;
+
+  const pickImage = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Permission needed", "Allow photo access to attach a document.");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.7,
+      allowsEditing: true,
+    });
+    if (!result.canceled && result.assets[0]) setImageUri(result.assets[0].uri);
+  };
+
+  const submit = async () => {
+    if (!user) return;
+    if (!imageUri) {
+      Alert.alert("Attach a document", option.hint);
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const doc = await verification.uploadDocument(user.id, option.doc, imageUri, selected);
+      await verification.submitVerification({
+        userId: user.id,
+        fullName: user.fullName,
+        phone: user.phone,
+        requestType: selected,
+        documentIds: [doc.documentId],
+      });
+      setImageUri(null);
+      await requests.refetch();
+      Alert.alert("Submitted", "Your document is under review. You'll be notified once approved.");
+    } catch (e) {
+      Alert.alert("Upload failed", e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const styles = StyleSheet.create({
+    header: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 16 },
+    back: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, justifyContent: "center", alignItems: "center" },
+    title: { fontSize: 18, fontWeight: "700", color: colors.foreground },
+    section: { marginBottom: 16, padding: 16 },
+    sectionTitle: { fontSize: 12, fontWeight: "700", color: colors.muted, marginBottom: 12, textTransform: "uppercase" },
+    option: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 },
+    radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.primary, alignItems: "center", justifyContent: "center" },
+    radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
+    optionLabel: { fontSize: 15, color: colors.foreground },
+    hint: { fontSize: 12, color: colors.muted, marginBottom: 12 },
+    picker: { borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, borderRadius: 12, padding: 20, alignItems: "center", gap: 8 },
+    preview: { width: "100%", height: 180, borderRadius: 12, marginBottom: 12 },
+    reqRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 8 },
+    reqType: { fontSize: 14, color: colors.foreground },
+    reqStatus: { fontSize: 12, fontWeight: "700" },
+    muted: { color: colors.muted, fontSize: 13 },
+  });
+
+  return (
+    <ScreenContainer containerClassName="bg-background">
+      <ScrollView showsVerticalScrollIndicator={false} style={{ paddingHorizontal: 16 }}>
+        <View style={styles.header}>
+          <Pressable style={styles.back} onPress={() => router.back()}>
+            <MaterialIcons name="arrow-back" size={22} color={colors.foreground} />
+          </Pressable>
+          <Text style={styles.title}>Verify your account</Text>
+        </View>
+
+        <Card style={styles.section}>
+          <Text style={styles.sectionTitle}>What are you verifying?</Text>
+          {OPTIONS.map((o) => (
+            <Pressable key={o.key} style={styles.option} onPress={() => setSelected(o.key)}>
+              <View style={styles.radio}>{selected === o.key && <View style={styles.radioDot} />}</View>
+              <Text style={styles.optionLabel}>{o.label}</Text>
+            </Pressable>
+          ))}
+        </Card>
+
+        <Card style={styles.section}>
+          <Text style={styles.sectionTitle}>Document</Text>
+          <Text style={styles.hint}>{option.hint}</Text>
+          {imageUri && <Image source={{ uri: imageUri }} style={styles.preview} resizeMode="cover" />}
+          <Pressable style={styles.picker} onPress={pickImage}>
+            <MaterialIcons name={imageUri ? "check-circle" : "add-a-photo"} size={28} color={colors.primary} />
+            <Text style={styles.muted}>{imageUri ? "Change photo" : "Attach a photo"}</Text>
+          </Pressable>
+        </Card>
+
+        <Button onPress={submit} fullWidth disabled={submitting || !imageUri}>
+          {submitting ? "Submitting…" : "Submit for review"}
+        </Button>
+
+        <Card style={[styles.section, { marginTop: 16 }]}>
+          <Text style={styles.sectionTitle}>Your requests</Text>
+          {requests.isLoading && <ActivityIndicator color={colors.primary} />}
+          {!requests.isLoading && (requests.data?.length ?? 0) === 0 && (
+            <Text style={styles.muted}>No verification requests yet.</Text>
+          )}
+          {requests.data?.map((r, i) => (
+            <View key={r.id ?? i} style={styles.reqRow}>
+              <Text style={styles.reqType}>
+                {(r.requestType ?? "Request").replace(/_/g, " ").toLowerCase()}
+              </Text>
+              <Text style={[styles.reqStatus, { color: statusColor(r.kycStatus ?? r.status, colors) }]}>
+                {(r.kycStatus ?? r.status ?? "PENDING").toUpperCase()}
+              </Text>
+            </View>
+          ))}
+        </Card>
+      </ScrollView>
+    </ScreenContainer>
+  );
+}

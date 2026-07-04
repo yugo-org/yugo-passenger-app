@@ -1,0 +1,52 @@
+import { apiClient } from "@/lib/api/client";
+import type {
+  DocumentType,
+  DocumentUploadResponse,
+  VerificationRequestDto,
+  VerificationSubmission,
+} from "@/lib/api/types";
+
+/**
+ * KYC — upload an identity document, then submit a verification request. Approval (by an
+ * admin) sets the user's fare type (STUDENT/SENIOR/DISABLED) so discounts apply.
+ */
+
+/** Upload a document image (multipart). Returns the new documentId to attach to a request. */
+export async function uploadDocument(
+  userId: string,
+  documentType: DocumentType,
+  imageUri: string,
+  purpose: string,
+): Promise<DocumentUploadResponse> {
+  const form = new FormData();
+  form.append("userId", userId);
+  form.append("documentType", documentType);
+  form.append("purpose", purpose);
+  form.append("file", {
+    uri: imageUri,
+    name: `document-${Date.now()}.jpg`,
+    type: "image/jpeg",
+  } as unknown as Blob);
+
+  const { data } = await apiClient.post<DocumentUploadResponse>("/api/v1/documents/upload", form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return data;
+}
+
+/** Submit a KYC verification request referencing uploaded document ids. */
+export async function submitVerification(
+  submission: VerificationSubmission,
+): Promise<VerificationRequestDto> {
+  const { data } = await apiClient.post<VerificationRequestDto>("/api/v1/verification/request", {
+    kycStatus: "PENDING",
+    ...submission,
+  });
+  return data;
+}
+
+/** A user's verification requests (latest first, if the backend sorts). */
+export async function getVerificationRequests(userId: string): Promise<VerificationRequestDto[]> {
+  const { data } = await apiClient.get<VerificationRequestDto[]>(`/api/v1/verification/user/${userId}`);
+  return data ?? [];
+}

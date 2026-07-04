@@ -319,3 +319,46 @@ export interface BusPosition {
 export interface QrTokenResponse {
   token: string;
 }
+
+// ---------- KYC / verification (yugo-auth) ----------
+export type DocumentType =
+  | "CITIZENSHIP"
+  | "STUDENT_ID"
+  | "SENIOR_CITIZEN_ID"
+  | "DISABILITY_CERTIFICATE"
+  | "DRIVER_LICENSE"
+  | "PASSPORT"
+  | "PHOTO"
+  | "OTHER";
+
+export type VerificationRequestType =
+  | "STUDENT_DISCOUNT"
+  | "SENIOR_DISCOUNT"
+  | "DISABILITY_DISCOUNT"
+  | "IDENTITY_VERIFICATION";
+
+export type KycStatus = "NOT_SUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
+
+export interface DocumentUploadResponse {
+  documentId: string;
+  message: string;
+}
+
+export interface VerificationSubmission {
+  userId: string;
+  fullName?: string;
+  phone?: string;
+  kycStatus?: KycStatus;
+  requestType: VerificationRequestType;
+  documentIds: string[];
+  remarks?: string;
+}
+
+export interface VerificationRequestDto {
+  id?: string;
+  requestType?: VerificationRequestType;
+  kycStatus?: KycStatus;
+  status?: string;
+  remarks?: string;
+  createdAt?: string;
+}

@@ -33,6 +33,7 @@ export default function RootLayout() {
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="profile" />
                 <Stack.Screen name="trip/[tripId]" />
+                <Stack.Screen name="kyc" />
               </Stack>
               <StatusBar style="auto" />
             </AuthProvider>
