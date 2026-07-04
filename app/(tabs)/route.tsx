@@ -1,9 +1,19 @@
 import { ScreenContainer } from "@/components/screen-container";
 import { useColors } from "@/hooks/use-colors";
-import { View, Text, ScrollView, Pressable, StyleSheet, Alert, Modal } from "react-native";
+import {
+  View,
+  Text,
+  ScrollView,
+  Pressable,
+  StyleSheet,
+  Alert,
+  Modal,
+  useWindowDimensions,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { TextInput } from "@/components/ui/text-input";
 import { Card } from "@/components/ui/card";
 import { useStops } from "@/hooks/queries/use-routes";
@@ -48,11 +58,15 @@ export default function RouteScreen() {
   const [preference, setPreference] = useState<RankPreference>("FASTEST");
   const [journeys, setJourneys] = useState<Journey[] | null>(null);
   const [selectedRank, setSelectedRank] = useState<number | null>(null);
+  const [mapExpanded, setMapExpanded] = useState(false);
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const [locating, setLocating] = useState(false);
 
   // Map picker
   const [mapPickerField, setMapPickerField] = useState<Field | null>(null);
   const [mapPoint, setMapPoint] = useState<{ lat: number; lon: number } | null>(null);
+  const pickerMapRef = useRef<MapView>(null);
 
   const stops = stopsPage?.content ?? [];
   const popularStops = stops.slice(0, 4);
@@ -102,7 +116,7 @@ export default function RouteScreen() {
     setDestination(origin);
   };
 
-  const useCurrentLocation = async (field: Field) => {
+  const fillCurrentLocation = async (field: Field) => {
     setActiveField(field);
     setLocating(true);
     try {
@@ -213,6 +227,11 @@ export default function RouteScreen() {
     resultCard: { marginBottom: 16, borderLeftWidth: 3, borderLeftColor: colors.border },
     resultCardSelected: { borderLeftColor: colors.primary },
     mapContainer: { marginTop: 20, marginBottom: 4 },
+    expandButton: { position: "absolute", top: 10, right: 10, width: 40, height: 40, borderRadius: 20, backgroundColor: colors.background, justifyContent: "center", alignItems: "center", elevation: 3, shadowColor: "#000", shadowOpacity: 0.15, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+    modalRoot: { flex: 1, backgroundColor: colors.background },
+    modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12 },
+    modalTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground },
+    modalClose: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, justifyContent: "center", alignItems: "center" },
     mapHint: { fontSize: 11, color: colors.muted, marginTop: 6, marginBottom: 12, textAlign: "center" },
     resultHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
     resultBadges: { flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" },
@@ -225,7 +244,8 @@ export default function RouteScreen() {
     legEta: { fontSize: 12, color: colors.muted },
     emptyText: { fontSize: 14, color: colors.muted, textAlign: "center", marginTop: 24 },
     mapModal: { flex: 1, backgroundColor: colors.background },
-    mapModalBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16 },
+    mapModalBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingBottom: 12 },
+    mapModalAction: { minHeight: 44, minWidth: 60, justifyContent: "center" },
     mapModalTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground },
     mapPin: { fontSize: 13, color: colors.muted, textAlign: "center", paddingBottom: 8 },
   });
@@ -250,7 +270,7 @@ export default function RouteScreen() {
               icon="location-on"
             />
             <View style={styles.fieldActions}>
-              <Pressable style={styles.fieldAction} onPress={() => useCurrentLocation("origin")}>
+              <Pressable style={styles.fieldAction} onPress={() => fillCurrentLocation("origin")}>
                 <MaterialIcons name="my-location" size={14} color={colors.primary} />
                 <Text style={styles.fieldActionText}>{locating ? "Locating..." : "Current"}</Text>
               </Pressable>
@@ -275,7 +295,7 @@ export default function RouteScreen() {
               icon="location-on"
             />
             <View style={styles.fieldActions}>
-              <Pressable style={styles.fieldAction} onPress={() => useCurrentLocation("destination")}>
+              <Pressable style={styles.fieldAction} onPress={() => fillCurrentLocation("destination")}>
                 <MaterialIcons name="my-location" size={14} color={colors.primary} />
                 <Text style={styles.fieldActionText}>Current</Text>
               </Pressable>
@@ -331,12 +351,44 @@ export default function RouteScreen() {
 
         {journeys && journeys.length > 0 && (
           <View style={styles.mapContainer}>
-            <JourneyMap journey={journeys.find((j) => j.rank === selectedRank) ?? journeys[0]} />
+            <Pressable onPress={() => setMapExpanded(true)} accessibilityRole="button" accessibilityLabel="Expand map">
+              <JourneyMap journey={journeys.find((j) => j.rank === selectedRank) ?? journeys[0]} />
+              <View style={styles.expandButton}>
+                <MaterialIcons name="fullscreen" size={24} color={colors.foreground} />
+              </View>
+            </Pressable>
             <Text style={styles.mapHint}>
-              Tap a route below to preview it on the map · green pins are live buses
+              Tap the map to expand · tap a route below to preview it · green pins are live buses
             </Text>
           </View>
         )}
+
+        <Modal
+          visible={mapExpanded}
+          animationType="slide"
+          onRequestClose={() => setMapExpanded(false)}
+        >
+          <View style={[styles.modalRoot, { paddingTop: insets.top + 8 }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Journey Map</Text>
+              <Pressable
+                style={styles.modalClose}
+                onPress={() => setMapExpanded(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close map"
+              >
+                <MaterialIcons name="close" size={24} color={colors.foreground} />
+              </Pressable>
+            </View>
+            {journeys && journeys.length > 0 && (
+              <JourneyMap
+                journey={journeys.find((j) => j.rank === selectedRank) ?? journeys[0]}
+                height={windowHeight - insets.top - insets.bottom - 80}
+                interactive
+              />
+            )}
+          </View>
+        </Modal>
 
         {journeys?.map((journey) => (
           <Card
@@ -401,20 +453,33 @@ export default function RouteScreen() {
 
       <Modal visible={mapPickerField !== null} animationType="slide" onRequestClose={() => setMapPickerField(null)}>
         <View style={styles.mapModal}>
-          <View style={styles.mapModalBar}>
-            <Pressable onPress={() => setMapPickerField(null)}>
+          <View style={[styles.mapModalBar, { paddingTop: insets.top + 12 }]}>
+            <Pressable
+              onPress={() => setMapPickerField(null)}
+              hitSlop={12}
+              style={styles.mapModalAction}
+              accessibilityRole="button"
+            >
               <Text style={{ color: colors.muted, fontSize: 15 }}>Cancel</Text>
             </Pressable>
             <Text style={styles.mapModalTitle}>Tap to set {mapPickerField}</Text>
-            <Pressable onPress={confirmMapPoint} disabled={!mapPoint}>
+            <Pressable
+              onPress={confirmMapPoint}
+              disabled={!mapPoint}
+              hitSlop={12}
+              style={styles.mapModalAction}
+              accessibilityRole="button"
+            >
               <Text style={{ color: mapPoint ? colors.primary : colors.muted, fontSize: 15, fontWeight: "700" }}>
                 Done
               </Text>
             </Pressable>
           </View>
           <MapView
+            ref={pickerMapRef}
             style={{ flex: 1 }}
             initialRegion={KATHMANDU}
+            onMapReady={() => pickerMapRef.current?.animateToRegion(KATHMANDU, 0)}
             onPress={(e) =>
               setMapPoint({ lat: e.nativeEvent.coordinate.latitude, lon: e.nativeEvent.coordinate.longitude })
             }

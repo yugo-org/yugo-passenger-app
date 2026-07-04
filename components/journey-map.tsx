@@ -15,6 +15,8 @@ const KATHMANDU: Region = {
 interface JourneyMapProps {
   journey: Journey | null;
   height?: number;
+  /** Non-interactive preview by default; set true inside the fullscreen modal. */
+  interactive?: boolean;
 }
 
 interface LatLng {
@@ -73,7 +75,7 @@ function regionForPoints(points: LatLng[]): Region {
  * Map of a planned journey: leg polylines, board/alight markers, and live
  * bus positions for the first ride leg's route (polled while visible).
  */
-export function JourneyMap({ journey, height = 260 }: JourneyMapProps) {
+export function JourneyMap({ journey, height = 260, interactive = false }: JourneyMapProps) {
   const colors = useColors();
 
   const rideLegs = useMemo(
@@ -149,13 +151,20 @@ export function JourneyMap({ journey, height = 260 }: JourneyMapProps) {
   }, [legLines, walkLines, stopMarkers]);
 
   return (
-    <View style={[styles.container, { height, borderColor: colors.border }]}>
+    <View
+      style={[styles.container, { height, borderColor: colors.border }]}
+      pointerEvents={interactive ? "auto" : "none"}
+    >
       <MapView
         provider={PROVIDER_DEFAULT}
         style={StyleSheet.absoluteFill}
         initialRegion={KATHMANDU}
         region={region}
-        showsUserLocation
+        scrollEnabled={interactive}
+        zoomEnabled={interactive}
+        pitchEnabled={false}
+        rotateEnabled={false}
+        showsUserLocation={interactive}
         showsMyLocationButton={false}
         toolbarEnabled={false}
       >
