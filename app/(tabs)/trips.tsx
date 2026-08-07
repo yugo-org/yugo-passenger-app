@@ -10,48 +10,65 @@ import {
 } from "react-native";
 import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
+import { TripRow } from "@/components/trip-row";
 import { useColors } from "@/hooks/use-colors";
 import { useTrips } from "@/hooks/queries/use-trips";
-import type { TripResponse } from "@/lib/api/types";
+import type { TripResponse, TripStatus } from "@/lib/api/types";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+const PAGE_SIZE = 20;
 
 function tripFare(trip: TripResponse): number | null {
   return trip.discountedFare ?? trip.baseFare;
 }
 
+type FilterType = "all" | "completed" | "ongoing";
+
+const FILTER_STATUS: Record<FilterType, TripStatus | undefined> = {
+  all: undefined,
+  completed: "COMPLETED",
+  ongoing: "STARTED",
+};
+
 export default function TripsScreen() {
   const colors = useColors();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { data, isLoading, refetch } = useTrips();
-  const [filterType, setFilterType] = useState<"all" | "completed" | "ongoing">("all");
+  const [filterType, setFilterType] = useState<FilterType>("all");
+  const [page, setPage] = useState(0);
+  const [trips, setTrips] = useState<TripResponse[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
-  const isSmallScreen = width < 480;
-  const isMediumScreen = width < 768;
-  const horizontalPadding = isSmallScreen ? 16 : 24;
-
-  const trips = data?.content ?? [];
-
-  const filteredTrips = trips.filter((trip) => {
-    if (filterType === "completed") return trip.status === "COMPLETED";
-    if (filterType === "ongoing") return trip.status === "STARTED";
-    return true;
+  const { data, isLoading, isFetching, refetch } = useTrips({
+    page,
+    size: PAGE_SIZE,
+    status: FILTER_STATUS[filterType],
   });
+
+  useEffect(() => {
+    setPage(0);
+  }, [filterType]);
+
+  useEffect(() => {
+    if (!data) return;
+    setTrips((prev) => (page === 0 ? data.content : [...prev, ...data.content]));
+  }, [data, page]);
+
+  const hasMore = data ? !data.last : false;
+
+  const isSmallScreen = width < 480;
+  const horizontalPadding = isSmallScreen ? 16 : 24;
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await refetch();
+    if (page === 0) await refetch();
+    else setPage(0);
     setRefreshing(false);
   };
 
   const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
     filterContainer: {
       flexDirection: "row",
       paddingHorizontal: horizontalPadding,
@@ -79,65 +96,31 @@ export default function TripsScreen() {
     filterButtonTextActive: {
       color: colors.background,
     },
-    tripsContainer: {
-      paddingHorizontal: horizontalPadding,
-      paddingBottom: 24,
-    },
-    tripCard: {
+    listCard: {
+      marginHorizontal: horizontalPadding,
+      paddingHorizontal: 12,
+      borderRadius: 12,
       backgroundColor: colors.surface,
-      borderRadius: isSmallScreen ? 10 : 12,
-      padding: isSmallScreen ? 12 : 14,
-      marginBottom: 12,
       borderWidth: 1,
       borderColor: colors.border,
-      flexDirection: isMediumScreen ? "column" : "row",
-      alignItems: isMediumScreen ? "flex-start" : "center",
     },
-    tripIconContainer: {
-      width: isSmallScreen ? 36 : 40,
-      height: isSmallScreen ? 36 : 40,
-      borderRadius: isSmallScreen ? 8 : 10,
-      backgroundColor: colors.primary,
-      justifyContent: "center",
+    tripDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.border,
+    },
+    loadMoreButton: {
+      marginHorizontal: horizontalPadding,
+      marginTop: 12,
+      paddingVertical: 12,
+      borderRadius: 12,
       alignItems: "center",
-      marginRight: isMediumScreen ? 0 : 12,
-      marginBottom: isMediumScreen ? 8 : 0,
+      borderWidth: 1,
+      borderColor: colors.border,
     },
-    tripContent: {
-      flex: 1,
-    },
-    tripRoute: {
-      fontSize: isSmallScreen ? 12 : 13,
+    loadMoreText: {
+      fontSize: 13,
       fontWeight: "600",
-      color: colors.foreground,
-      marginBottom: 2,
-    },
-    tripDetails: {
-      flexDirection: "row",
-      gap: 12,
-      marginTop: 4,
-    },
-    tripDate: {
-      fontSize: isSmallScreen ? 10 : 11,
-      color: colors.muted,
-    },
-    tripStatus: {
-      fontSize: isSmallScreen ? 10 : 11,
-      color: colors.success,
-      fontWeight: "500",
-    },
-    tripFareContainer: {
-      alignItems: "flex-end",
-    },
-    tripFare: {
-      fontSize: isSmallScreen ? 13 : 14,
-      fontWeight: "700",
-      color: colors.foreground,
-    },
-    tripFareLabel: {
-      fontSize: isSmallScreen ? 9 : 10,
-      color: colors.muted,
-      marginTop: 2,
+      color: colors.primary,
     },
     emptyState: {
       alignItems: "center",
@@ -192,12 +175,12 @@ export default function TripsScreen() {
     },
   });
 
-  const totalTrips = filteredTrips.length;
-  const totalSpent = filteredTrips.reduce((sum, t) => sum + Number(tripFare(t) ?? 0), 0);
+  const totalTrips = data?.totalElements ?? trips.length;
+  const totalSpent = trips.reduce((sum, t) => sum + Number(tripFare(t) ?? 0), 0);
 
   return (
     <ScreenContainer containerClassName="bg-background">
-      <ScrollView 
+      <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -222,7 +205,7 @@ export default function TripsScreen() {
           </View>
           <View style={styles.statCard}>
             <Text style={styles.statValue}>
-              {totalTrips > 0 ? (totalSpent / totalTrips).toFixed(0) : 0}
+              {trips.length > 0 ? (totalSpent / trips.length).toFixed(0) : 0}
             </Text>
             <Text style={styles.statLabel}>Avg Fare</Text>
           </View>
@@ -230,51 +213,21 @@ export default function TripsScreen() {
 
         {/* Filter Buttons */}
         <View style={styles.filterContainer}>
-          <Pressable
-            style={[styles.filterButton, filterType === "all" && styles.filterButtonActive]}
-            onPress={() => setFilterType("all")}
-            hitSlop={{ top: 8, bottom: 8 }}
-            accessibilityRole="button"
-          >
-            <Text
-              style={[
-                styles.filterButtonText,
-                filterType === "all" && styles.filterButtonTextActive,
-              ]}
+          {(["all", "completed", "ongoing"] as const).map((type) => (
+            <Pressable
+              key={type}
+              style={[styles.filterButton, filterType === type && styles.filterButtonActive]}
+              onPress={() => setFilterType(type)}
+              hitSlop={{ top: 8, bottom: 8 }}
+              accessibilityRole="button"
             >
-              All
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[styles.filterButton, filterType === "completed" && styles.filterButtonActive]}
-            onPress={() => setFilterType("completed")}
-            hitSlop={{ top: 8, bottom: 8 }}
-            accessibilityRole="button"
-          >
-            <Text
-              style={[
-                styles.filterButtonText,
-                filterType === "completed" && styles.filterButtonTextActive,
-              ]}
-            >
-              Completed
-            </Text>
-          </Pressable>
-          <Pressable
-            style={[styles.filterButton, filterType === "ongoing" && styles.filterButtonActive]}
-            onPress={() => setFilterType("ongoing")}
-            hitSlop={{ top: 8, bottom: 8 }}
-            accessibilityRole="button"
-          >
-            <Text
-              style={[
-                styles.filterButtonText,
-                filterType === "ongoing" && styles.filterButtonTextActive,
-              ]}
-            >
-              Ongoing
-            </Text>
-          </Pressable>
+              <Text
+                style={[styles.filterButtonText, filterType === type && styles.filterButtonTextActive]}
+              >
+                {type === "all" ? "All" : type === "completed" ? "Completed" : "Ongoing"}
+              </Text>
+            </Pressable>
+          ))}
         </View>
 
         {/* Trips List */}
@@ -282,54 +235,31 @@ export default function TripsScreen() {
           <View style={styles.loadingState}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
-        ) : filteredTrips.length > 0 ? (
-          <View style={styles.tripsContainer}>
-            {filteredTrips.map((trip) => {
-              const started = new Date(trip.startedAt);
-              const fare = tripFare(trip);
-              return (
-                <Pressable
-                  key={trip.tripId}
-                  style={styles.tripCard}
-                  onPress={() => router.push(`/trip/${trip.tripId}` as Href)}
-                >
-                  <View style={styles.tripIconContainer}>
-                    <MaterialIcons
-                      name="directions-bus"
-                      size={isSmallScreen ? 18 : 20}
-                      color={colors.background}
-                    />
-                  </View>
-                  <View style={styles.tripContent}>
-                    <Text style={styles.tripRoute} numberOfLines={1} ellipsizeMode="tail">
-                      {started.toLocaleDateString(undefined, {
-                        year: "numeric",
-                        month: "short",
-                        day: "numeric",
-                      })}
-                    </Text>
-                    <View style={styles.tripDetails}>
-                      <Text style={styles.tripDate}>
-                        {started.toLocaleTimeString(undefined, {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </Text>
-                      <Text style={styles.tripStatus}>
-                        {trip.status.charAt(0) + trip.status.slice(1).toLowerCase()}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.tripFareContainer}>
-                    <Text style={styles.tripFare}>
-                      {fare !== null ? `NPR ${Number(fare).toFixed(2)}` : "—"}
-                    </Text>
-                    <Text style={styles.tripFareLabel}>Fare</Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
+        ) : trips.length > 0 ? (
+          <>
+            <View style={styles.listCard}>
+              {trips.map((trip, i) => (
+                <View key={trip.tripId}>
+                  <TripRow trip={trip} onPress={() => router.push(`/trip/${trip.tripId}` as Href)} />
+                  {i < trips.length - 1 && <View style={styles.tripDivider} />}
+                </View>
+              ))}
+            </View>
+            {hasMore && (
+              <Pressable
+                style={styles.loadMoreButton}
+                onPress={() => setPage((p) => p + 1)}
+                disabled={isFetching}
+                accessibilityRole="button"
+              >
+                {isFetching ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text style={styles.loadMoreText}>Load more</Text>
+                )}
+              </Pressable>
+            )}
+          </>
         ) : (
           <View style={styles.emptyState}>
             <View style={styles.emptyIcon}>

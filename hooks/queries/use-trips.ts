@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as tripService from "@/lib/api/services/trip.service";
 import { queryKeys } from "@/lib/query-client";
-import type { EndTripRequest } from "@/lib/api/types";
+import type { EndTripRequest, PageParams, TripStatus } from "@/lib/api/types";
 
-export function useTrips() {
+export function useTrips(params?: PageParams & { status?: TripStatus }) {
   return useQuery({
-    queryKey: queryKeys.trips,
-    queryFn: () => tripService.getTrips(),
+    queryKey: params ? [...queryKeys.trips, params] : queryKeys.trips,
+    queryFn: () => tripService.getTrips(params),
   });
 }
 
