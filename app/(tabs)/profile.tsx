@@ -6,16 +6,18 @@ import {
   Pressable,
   useWindowDimensions,
   ActivityIndicator,
-  Alert,
-} from "react-native";
+  } from "react-native";
+import { showAlert } from "@/lib/alert";
 import { useState } from "react";
 import { useRouter, type Href } from "expo-router";
 import Constants from "expo-constants";
 import { MaterialIcons } from "@expo/vector-icons";
+import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
 import { Card } from "@/components/ui/card";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { useVerificationRequests, latestRequest } from "@/hooks/queries/use-verification";
 import type { UserType } from "@/lib/api/types";
 
 function getInitials(fullName: string): string {
@@ -50,13 +52,19 @@ export default function ProfileScreen() {
   const logout = useAuthStore((state) => state.logout);
   const [loggingOut, setLoggingOut] = useState(false);
   const { width } = useWindowDimensions();
+  const verificationRequests = useVerificationRequests(user?.id);
 
   const isSmallScreen = width < 480;
   const horizontalPadding = isSmallScreen ? 16 : 24;
   const appVersion = Constants.expoConfig?.version ?? "1.0.0";
 
+  // user.kycStatus is a snapshot from login and never refreshes — the latest
+  // verification request (if any) is the source of truth for current status.
+  const latest = latestRequest(verificationRequests.data);
+  const kycStatus = latest?.kycStatus ?? latest?.status ?? user?.kycStatus ?? "NOT_SUBMITTED";
+
   const handleLogout = () => {
-    Alert.alert("Log out?", "You can log back in with your phone number and password.", [
+    showAlert("Log out?", "You can log back in with your phone number and password.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Log out",
@@ -71,25 +79,6 @@ export default function ProfileScreen() {
   };
 
   const styles = StyleSheet.create({
-    backRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      marginTop: 8,
-      marginBottom: isSmallScreen ? 16 : 24,
-      paddingHorizontal: horizontalPadding,
-    },
-    backButton: {
-      minWidth: 44,
-      minHeight: 44,
-      justifyContent: "center",
-      alignItems: "flex-start",
-    },
-    backTitle: {
-      fontSize: isSmallScreen ? 20 : 24,
-      fontWeight: "700",
-      color: colors.foreground,
-    },
     identityBlock: {
       alignItems: "center",
       marginBottom: isSmallScreen ? 16 : 24,
@@ -169,18 +158,7 @@ export default function ProfileScreen() {
   return (
     <ScreenContainer containerClassName="bg-background">
       <ScrollView showsVerticalScrollIndicator={false}>
-        <View style={styles.backRow}>
-          <Pressable
-            style={styles.backButton}
-            onPress={() => router.back()}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-          >
-            <MaterialIcons name="chevron-left" size={28} color={colors.foreground} />
-          </Pressable>
-          <Text style={styles.backTitle}>Profile</Text>
-        </View>
+        <AppHeader title="Profile" subtitle="Your account" />
 
         <View style={styles.identityBlock}>
           <View style={styles.avatar}>
@@ -217,7 +195,7 @@ export default function ProfileScreen() {
           >
             <MaterialIcons name="verified-user" size={20} color={colors.muted} />
             <Text style={styles.infoLabel}>KYC status</Text>
-            <Text style={styles.infoValue}>{user?.kycStatus ?? "—"}</Text>
+            <Text style={styles.infoValue}>{kycStatus.replace(/_/g, " ")}</Text>
             <MaterialIcons name="chevron-right" size={20} color={colors.muted} />
           </Pressable>
           <View style={styles.infoRow}>

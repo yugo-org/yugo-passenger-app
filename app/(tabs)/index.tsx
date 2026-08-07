@@ -10,21 +10,20 @@ import {
 } from "react-native";
 import { useRouter, type Href } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
+import { TripRow } from "@/components/trip-row";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useWalletBalance } from "@/hooks/queries/use-wallet";
-import { useTrips } from "@/hooks/queries/use-trips";
+import { useActiveTrip, useTrips } from "@/hooks/queries/use-trips";
 import { MaterialIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-function getInitials(fullName: string): string {
-  return fullName
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join("");
+function elapsedLabel(startedAt: string): string {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(startedAt).getTime()) / 60_000));
+  if (minutes < 1) return "just started";
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 export default function HomeScreen() {
@@ -33,12 +32,19 @@ export default function HomeScreen() {
   const user = useAuthStore((state) => state.user);
   const walletQuery = useWalletBalance();
   const tripsQuery = useTrips();
+  const { activeTrip } = useActiveTrip({ poll: true });
   const { width } = useWindowDimensions();
   const [refreshing, setRefreshing] = useState(false);
+  const [, forceTick] = useState(0);
 
   const isSmallScreen = width < 480;
-  const isMediumScreen = width < 768;
   const horizontalPadding = isSmallScreen ? 16 : 24;
+
+  useEffect(() => {
+    if (!activeTrip) return;
+    const timer = setInterval(() => forceTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [activeTrip]);
 
   if (!user) {
     return (
@@ -56,7 +62,9 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const recentTrips = tripsQuery.data?.content.slice(0, 2) ?? [];
+  const allTrips = tripsQuery.data?.content ?? [];
+  const recentTrips = allTrips.slice(0, 6);
+  const hasMoreTrips = allTrips.length > recentTrips.length;
 
   const styles = StyleSheet.create({
     container: {
@@ -64,11 +72,8 @@ export default function HomeScreen() {
       backgroundColor: colors.background,
     },
     header: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      marginBottom: isSmallScreen ? 16 : 24,
-      marginTop: 8,
+      marginBottom: 20,
+      marginTop: 16,
       paddingHorizontal: horizontalPadding,
     },
     greeting: {
@@ -81,23 +86,45 @@ export default function HomeScreen() {
       color: colors.muted,
       marginTop: 4,
     },
-    profileButton: {
-      width: isSmallScreen ? 40 : 44,
-      height: isSmallScreen ? 40 : 44,
-      borderRadius: isSmallScreen ? 20 : 22,
-      backgroundColor: colors.primary,
-      justifyContent: "center",
+    activeTripCard: {
+      flexDirection: "row",
       alignItems: "center",
+      gap: 12,
+      marginBottom: 20,
+      marginHorizontal: horizontalPadding,
+      padding: 14,
+      borderRadius: 14,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.primary,
     },
-    profileInitials: {
-      fontSize: isSmallScreen ? 14 : 16,
-      fontWeight: "700",
-      color: colors.background,
+    liveDotWrap: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: `${colors.primary}1A`,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    liveDot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5,
+      backgroundColor: colors.primary,
+    },
+    activeTripInfo: { flex: 1 },
+    activeTripTitle: { fontSize: 13, fontWeight: "700", color: colors.foreground },
+    activeTripMeta: { fontSize: 11, color: colors.muted, marginTop: 2 },
+    liveBadge: {
+      fontSize: 10,
+      fontWeight: "800",
+      color: colors.primary,
+      letterSpacing: 0.5,
     },
     walletCard: {
       borderRadius: isSmallScreen ? 14 : 16,
       padding: isSmallScreen ? 16 : 20,
-      marginBottom: isSmallScreen ? 16 : 24,
+      marginBottom: 20,
       marginHorizontal: horizontalPadding,
       overflow: "hidden",
     },
@@ -142,68 +169,49 @@ export default function HomeScreen() {
       fontSize: isSmallScreen ? 11 : 12,
       opacity: 0.8,
     },
-    sectionTitle: {
-      fontSize: isSmallScreen ? 14 : 16,
-      fontWeight: "700",
-      color: colors.foreground,
+    sectionTitleRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
       marginBottom: 12,
       marginTop: 8,
       paddingHorizontal: horizontalPadding,
     },
-    recentTripsContainer: {
-      gap: 8,
-      marginBottom: 24,
-      paddingHorizontal: horizontalPadding,
-    },
-    tripCard: {
-      backgroundColor: colors.surface,
-      borderRadius: isSmallScreen ? 10 : 12,
-      padding: isSmallScreen ? 10 : 12,
-      borderWidth: 1,
-      borderColor: colors.border,
-      flexDirection: isMediumScreen ? "column" : "row",
-      alignItems: isMediumScreen ? "flex-start" : "center",
-    },
-    tripIcon: {
-      width: isSmallScreen ? 36 : 40,
-      height: isSmallScreen ? 36 : 40,
-      borderRadius: isSmallScreen ? 8 : 8,
-      backgroundColor: colors.primary,
-      justifyContent: "center",
-      alignItems: "center",
-      marginRight: isMediumScreen ? 0 : 12,
-      marginBottom: isMediumScreen ? 8 : 0,
-    },
-    tripInfo: {
-      flex: 1,
-    },
-    tripRoute: {
-      fontSize: isSmallScreen ? 11 : 12,
-      fontWeight: "600",
-      color: colors.foreground,
-      marginBottom: 2,
-    },
-    tripDate: {
-      fontSize: isSmallScreen ? 9 : 10,
-      color: colors.muted,
-    },
-    tripFare: {
-      fontSize: isSmallScreen ? 11 : 12,
+    sectionTitle: {
+      fontSize: isSmallScreen ? 14 : 16,
       fontWeight: "700",
       color: colors.foreground,
+    },
+    seeAllText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.primary,
+    },
+    recentTripsContainer: {
+      marginBottom: 20,
+      marginHorizontal: horizontalPadding,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    tripDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.border,
     },
     quickActionsGrid: {
       flexDirection: "row",
       gap: isSmallScreen ? 8 : 12,
-      marginBottom: 24,
+      marginBottom: 28,
       marginHorizontal: horizontalPadding,
-      flexWrap: "wrap",
     },
     quickActionButton: {
-      flex: isSmallScreen ? 0.47 : 0.48,
+      flex: 1,
       backgroundColor: colors.surface,
       borderRadius: isSmallScreen ? 10 : 12,
-      padding: isSmallScreen ? 12 : 16,
+      paddingVertical: isSmallScreen ? 12 : 16,
+      paddingHorizontal: 4,
       minHeight: 44,
       alignItems: "center",
       justifyContent: "center",
@@ -252,20 +260,29 @@ export default function HomeScreen() {
       >
         {/* Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>Namaste, {user.fullName.split(" ")[0]}</Text>
-            <Text style={styles.subGreeting}>Ready to ride?</Text>
-          </View>
-          <Pressable
-            style={styles.profileButton}
-            onPress={() => router.push("/profile")}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Open profile"
-          >
-            <Text style={styles.profileInitials}>{getInitials(user.fullName)}</Text>
-          </Pressable>
+          <Text style={styles.greeting}>Namaste, {user.fullName.split(" ")[0]}</Text>
+          <Text style={styles.subGreeting}>Ready to ride?</Text>
         </View>
+
+        {/* Active Trip */}
+        {activeTrip && (
+          <Pressable
+            style={styles.activeTripCard}
+            onPress={() => router.push(`/trip/${activeTrip.tripId}` as Href)}
+            accessibilityRole="button"
+          >
+            <View style={styles.liveDotWrap}>
+              <View style={styles.liveDot} />
+            </View>
+            <View style={styles.activeTripInfo}>
+              <Text style={styles.activeTripTitle}>Trip in progress</Text>
+              <Text style={styles.activeTripMeta}>
+                Started {elapsedLabel(activeTrip.startedAt)} ago · Tap to track live
+              </Text>
+            </View>
+            <Text style={styles.liveBadge}>LIVE</Text>
+          </Pressable>
+        )}
 
         {/* Wallet Card */}
         <LinearGradient
@@ -307,7 +324,7 @@ export default function HomeScreen() {
             onPress={() => router.push("./route")}
           >
             <MaterialIcons name="route" size={isSmallScreen ? 24 : 28} color={colors.primary} />
-            <Text style={styles.quickActionLabel}>Plan Route</Text>
+            <Text style={styles.quickActionLabel}>Plan Journey</Text>
           </Pressable>
           <Pressable
             style={styles.quickActionButton}
@@ -333,18 +350,17 @@ export default function HomeScreen() {
             <MaterialIcons name="history" size={isSmallScreen ? 24 : 28} color={colors.primary} />
             <Text style={styles.quickActionLabel}>My Trips</Text>
           </Pressable>
-          <Pressable
-            style={styles.quickActionButton}
-            accessibilityRole="button"
-            onPress={() => router.push("./wallet")}
-          >
-            <MaterialIcons name="account-balance-wallet" size={isSmallScreen ? 24 : 28} color={colors.primary} />
-            <Text style={styles.quickActionLabel}>Top Up</Text>
-          </Pressable>
         </View>
 
         {/* Recent Trips */}
-        <Text style={styles.sectionTitle}>Recent Trips</Text>
+        <View style={styles.sectionTitleRow}>
+          <Text style={styles.sectionTitle}>Recent Trips</Text>
+          {hasMoreTrips && (
+            <Pressable onPress={() => router.push("./trips")} hitSlop={8} accessibilityRole="button">
+              <Text style={styles.seeAllText}>See all</Text>
+            </Pressable>
+          )}
+        </View>
         <View style={styles.recentTripsContainer}>
           {tripsQuery.isLoading ? (
             <View style={styles.emptyState}>
@@ -357,30 +373,12 @@ export default function HomeScreen() {
               <Text style={styles.emptyHint}>Tap in on any Yugo bus to start your first trip</Text>
             </View>
           ) : (
-          recentTrips.map((trip) => {
-            const fare = trip.discountedFare ?? trip.baseFare;
-            return (
-              <View key={trip.tripId} style={styles.tripCard}>
-                <View style={styles.tripIcon}>
-                  <MaterialIcons name="directions-bus" size={isSmallScreen ? 18 : 20} color={colors.background} />
-                </View>
-                <View style={styles.tripInfo}>
-                  <Text style={styles.tripRoute} numberOfLines={1} ellipsizeMode="tail">
-                    {trip.status.charAt(0) + trip.status.slice(1).toLowerCase()}
-                  </Text>
-                  <Text style={styles.tripDate}>
-                    {new Date(trip.startedAt).toLocaleDateString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </Text>
-                </View>
-                <Text style={styles.tripFare}>
-                  {fare !== null ? `NPR ${Number(fare).toFixed(2)}` : "—"}
-                </Text>
+            recentTrips.map((trip, i) => (
+              <View key={trip.tripId}>
+                <TripRow trip={trip} onPress={() => router.push(`/trip/${trip.tripId}` as Href)} />
+                {i < recentTrips.length - 1 && <View style={styles.tripDivider} />}
               </View>
-            );
-          })
+            ))
           )}
         </View>
       </ScrollView>

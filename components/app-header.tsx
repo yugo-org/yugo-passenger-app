@@ -26,7 +26,7 @@ export function AppHeader({ title, subtitle, right, style }: AppHeaderProps) {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      marginTop: 8,
+      marginTop: 16,
       marginBottom: isSmallScreen ? 16 : 24,
       paddingHorizontal: horizontalPadding,
     },

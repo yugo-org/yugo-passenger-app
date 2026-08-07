@@ -23,6 +23,7 @@ const MAPPING = {
   "qrcode.viewfinder": "qr-code-scanner",
   "clock.fill": "schedule",
   "wallet.pass.fill": "account-balance-wallet",
+  "person.crop.circle.fill": "account-circle",
 } as IconMapping;
 
 /**
