@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { apiClient } from "@/lib/api/client";
 import type {
   DocumentType,
@@ -22,15 +23,18 @@ export async function uploadDocument(
   form.append("userId", userId);
   form.append("documentType", documentType);
   form.append("purpose", purpose);
-  form.append("file", {
-    uri: imageUri,
-    name: `document-${Date.now()}.jpg`,
-    type: "image/jpeg",
-  } as unknown as Blob);
 
-  const { data } = await apiClient.post<DocumentUploadResponse>("/api/v1/documents/upload", form, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
+  const filename = `document-${Date.now()}.jpg`;
+  if (Platform.OS === "web") {
+    // On web the {uri} object is not a real file — fetch it into a Blob.
+    const blob = await (await fetch(imageUri)).blob();
+    form.append("file", blob, filename);
+  } else {
+    form.append("file", { uri: imageUri, name: filename, type: "image/jpeg" } as unknown as Blob);
+  }
+
+  // Do NOT set Content-Type manually — the client must add the multipart boundary.
+  const { data } = await apiClient.post<DocumentUploadResponse>("/api/v1/documents/upload", form);
   return data;
 }
 
