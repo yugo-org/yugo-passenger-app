@@ -32,7 +32,8 @@ export async function getTransactions(params?: PageParams): Promise<Page<Transac
 }
 
 export async function getTransaction(transactionId: string): Promise<Transaction> {
-  const { data } = await apiClient.get<Transaction>(`${BASE}/transactions/${transactionId}`);
+  // Passenger-scoped endpoint; the bare /transactions/{id} is ADMIN-only (gateway 403s a passenger).
+  const { data } = await apiClient.get<Transaction>(`${BASE}/transactions/user/${transactionId}`);
   return data;
 }
 

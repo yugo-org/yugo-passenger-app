@@ -39,6 +39,7 @@ export default function RootLayout() {
                 <Stack.Screen name="forgot-password" options={{ presentation: "fullScreenModal" }} />
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="trip/[tripId]" />
+                <Stack.Screen name="transaction/[transactionId]" />
                 <Stack.Screen name="kyc" />
                 <Stack.Screen name="live-buses" />
               </Stack>
