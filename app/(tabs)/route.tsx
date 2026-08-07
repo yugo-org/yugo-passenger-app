@@ -23,6 +23,7 @@ import { NearbyStopsMap } from "@/components/nearby-stops-map";
 import { usePlanJourney } from "@/hooks/queries/use-journey";
 import { getNearestStop } from "@/lib/api/services/route.service";
 import { searchPlaces, resolvePlace } from "@/lib/api/services/places.service";
+import type { PlaceResult } from "@/lib/api/services/places.service";
 import { ApiError } from "@/lib/api/client";
 import type { Journey, JourneyRequest, RankPreference, Stop } from "@/lib/api/types";
 import * as Location from "expo-location";
@@ -73,6 +74,11 @@ export default function RouteScreen() {
   // Map picker
   const [mapPickerField, setMapPickerField] = useState<Field | null>(null);
   const [mapPoint, setMapPoint] = useState<{ lat: number; lon: number } | null>(null);
+  // In-map search
+  const [pickerQuery, setPickerQuery] = useState("");
+  const [pickerResults, setPickerResults] = useState<PlaceResult[]>([]);
+  const [pickerCenter, setPickerCenter] = useState<{ lat: number; lon: number } | null>(null);
+  const pickerDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stops = stopsPage?.content ?? [];
   const popularStops = stops.slice(0, 4);
@@ -207,7 +213,45 @@ export default function RouteScreen() {
   const openMapPicker = (field: Field) => {
     setMapPickerField(field);
     const cur = field === "origin" ? origin : destination;
-    setMapPoint(cur && cur.kind === "point" ? { lat: cur.lat, lon: cur.lon } : null);
+    const startPoint = cur && cur.kind === "point" ? { lat: cur.lat, lon: cur.lon } : null;
+    setMapPoint(startPoint);
+    setPickerCenter(startPoint);
+    setPickerQuery("");
+    setPickerResults([]);
+  };
+
+  // Search a place from inside the map picker and recenter the map on the pick.
+  const onPickerQueryChange = (text: string) => {
+    setPickerQuery(text);
+    if (pickerDebounce.current) clearTimeout(pickerDebounce.current);
+    if (text.trim().length < 2) {
+      setPickerResults([]);
+      return;
+    }
+    pickerDebounce.current = setTimeout(async () => {
+      try {
+        const results = await searchPlaces(text.trim());
+        setPickerResults(results.slice(0, 6));
+      } catch {
+        setPickerResults([]);
+      }
+    }, 350);
+  };
+
+  const choosePickerResult = async (r: PlaceResult) => {
+    let lat = r.lat;
+    let lon = r.lon;
+    if ((lat == null || lon == null) && r.placeId != null) {
+      const resolved = await resolvePlace(r.placeId);
+      lat = resolved?.lat ?? null;
+      lon = resolved?.lon ?? null;
+    }
+    if (lat != null && lon != null) {
+      setMapPoint({ lat, lon });
+      setPickerCenter({ lat, lon });
+      setPickerResults([]);
+      setPickerQuery(r.name);
+    }
   };
 
   const confirmMapPoint = async () => {
@@ -298,6 +342,11 @@ export default function RouteScreen() {
     mapModalAction: { minHeight: 44, minWidth: 60, justifyContent: "center" },
     mapModalTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground },
     mapPin: { fontSize: 13, color: colors.muted, textAlign: "center", paddingBottom: 8 },
+    pickerSearchWrap: { position: "absolute", top: 8, left: 12, right: 12 },
+    pickerResults: { backgroundColor: colors.background, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginTop: 6, overflow: "hidden" },
+    pickerResultRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12, paddingHorizontal: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+    pickerResultText: { flex: 1, fontSize: 14, color: colors.foreground },
+    pickerResultSub: { fontSize: 12, color: colors.muted },
   });
 
   const legMinutes = (secs: number) => Math.max(1, Math.round(secs / 60));
@@ -549,9 +598,44 @@ export default function RouteScreen() {
               </Text>
             </Pressable>
           </View>
-          <PointPickerMap initialRegion={KATHMANDU} point={mapPoint} onPick={setMapPoint} />
+          <View style={{ flex: 1 }}>
+            <PointPickerMap
+              initialRegion={KATHMANDU}
+              point={mapPoint}
+              centerOn={pickerCenter}
+              onPick={(p) => {
+                setMapPoint(p);
+                setPickerResults([]);
+              }}
+            />
+            <View style={styles.pickerSearchWrap}>
+              <TextInput
+                placeholder="Search a place on the map"
+                value={pickerQuery}
+                onChangeText={onPickerQueryChange}
+                icon="search"
+              />
+              {pickerResults.length > 0 && (
+                <View style={styles.pickerResults}>
+                  {pickerResults.map((r, idx) => (
+                    <Pressable
+                      key={r.placeId ?? idx}
+                      style={styles.pickerResultRow}
+                      onPress={() => choosePickerResult(r)}
+                    >
+                      <MaterialIcons name="place" size={16} color={colors.muted} />
+                      <Text style={styles.pickerResultText} numberOfLines={1}>
+                        {r.name}
+                        {r.address ? <Text style={styles.pickerResultSub}> · {r.address}</Text> : null}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
+          </View>
           <Text style={styles.mapPin}>
-            {mapPoint ? "Point selected — tap Done" : "Tap anywhere on the map to drop a pin"}
+            {mapPoint ? "Point selected — tap Done" : "Search above, or tap the map to drop a pin"}
           </Text>
         </View>
       </Modal>
