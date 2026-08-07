@@ -1,7 +1,9 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from "react-native";
+import { showAlert } from "@/lib/alert";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { BrandLogo } from "@/components/brand-logo";
+import { PhoneInput, isValidNepalPhone } from "@/components/phone-input";
 import { useColors } from "@/hooks/use-colors";
 import { requestPasswordReset, resetPassword } from "@/lib/api/services/auth.service";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -29,19 +31,23 @@ export default function ForgotPasswordScreen() {
   const isSmallScreen = width < 480;
 
   const handleSendCode = async () => {
-    if (!phone.trim()) {
+    if (!phone) {
       setErrors({ phone: "Phone number is required" });
+      return;
+    }
+    if (!isValidNepalPhone(phone)) {
+      setErrors({ phone: "Enter a valid 10-digit number starting with 97 or 98" });
       return;
     }
     setErrors({});
 
     setLoading(true);
     try {
-      await requestPasswordReset(phone.trim());
+      await requestPasswordReset(phone);
       setPhase("reset");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to send reset code. Please try again.";
-      Alert.alert("Request Failed", message);
+      showAlert("Request Failed", message);
     } finally {
       setLoading(false);
     }
@@ -61,12 +67,12 @@ export default function ForgotPasswordScreen() {
 
     setLoading(true);
     try {
-      await resetPassword(phone.trim(), code.trim(), newPassword);
-      Alert.alert("Password Reset", "Your password has been reset. Please log in with your new password.");
+      await resetPassword(phone, code.trim(), newPassword);
+      showAlert("Password Reset", "Your password has been reset. Please log in with your new password.");
       router.replace("/login");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to reset password. Please try again.";
-      Alert.alert("Reset Failed", message);
+      showAlert("Reset Failed", message);
     } finally {
       setLoading(false);
     }
@@ -213,28 +219,14 @@ export default function ForgotPasswordScreen() {
               {/* Phone Input */}
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Phone Number</Text>
-                <View style={[styles.inputWrapper, errors.phone ? styles.inputWrapperError : null]}>
-                  <MaterialIcons
-                    name="phone"
-                    size={20}
-                    color={colors.muted}
-                    style={styles.inputIcon}
-                  />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Enter your phone number"
-                    placeholderTextColor={colors.muted}
-                    value={phone}
-                    onChangeText={setPhone}
-                    editable={!loading}
-                    keyboardType="phone-pad"
-                    autoCapitalize="none"
-                    autoComplete="tel"
-                    textContentType="telephoneNumber"
-                    returnKeyType="done"
-                    onSubmitEditing={handleSendCode}
-                  />
-                </View>
+                <PhoneInput
+                  value={phone}
+                  onChangeText={setPhone}
+                  error={!!errors.phone}
+                  editable={!loading}
+                  returnKeyType="done"
+                  onSubmitEditing={handleSendCode}
+                />
                 {errors.phone ? <Text style={styles.errorText}>{errors.phone}</Text> : null}
               </View>
             </View>

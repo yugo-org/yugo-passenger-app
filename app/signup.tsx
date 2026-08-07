@@ -1,7 +1,9 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from "react-native";
+import { showAlert } from "@/lib/alert";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { BrandLogo } from "@/components/brand-logo";
+import { PhoneInput, isValidNepalPhone } from "@/components/phone-input";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { sendOtp, verifyOtp } from "@/lib/api/services/auth.service";
@@ -88,7 +90,8 @@ export default function SignUpScreen() {
   const handleProfileNext = async () => {
     const newErrors: Record<string, string> = {};
     if (!fullName.trim()) newErrors.fullName = "Full name is required";
-    if (!phone.trim()) newErrors.phone = "Phone number is required";
+    if (!phone) newErrors.phone = "Phone number is required";
+    else if (!isValidNepalPhone(phone)) newErrors.phone = "Enter a valid 10-digit number starting with 97 or 98";
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -98,12 +101,12 @@ export default function SignUpScreen() {
 
     setLoading(true);
     try {
-      await sendOtp({ recipient: phone.trim(), type: "PHONE" });
+      await sendOtp({ recipient: phone, type: "PHONE" });
       setResendCountdown(30);
       setStep("verify");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to send verification code. Please try again.";
-      Alert.alert("Verification Failed", message);
+      showAlert("Verification Failed", message);
     } finally {
       setLoading(false);
     }
@@ -112,11 +115,11 @@ export default function SignUpScreen() {
   const handleResendOtp = async () => {
     if (resendCountdown > 0) return;
     try {
-      await sendOtp({ recipient: phone.trim(), type: "PHONE" });
+      await sendOtp({ recipient: phone, type: "PHONE" });
       setResendCountdown(30);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to resend code. Please try again.";
-      Alert.alert("Resend Failed", message);
+      showAlert("Resend Failed", message);
     }
   };
 
@@ -130,25 +133,25 @@ export default function SignUpScreen() {
 
     setLoading(true);
     try {
-      const result = await verifyOtp({ recipient: phone.trim(), code, type: "PHONE" });
+      const result = await verifyOtp({ recipient: phone, code, type: "PHONE" });
       if (!result.verified) {
-        Alert.alert("Verification Failed", result.message);
+        showAlert("Verification Failed", result.message);
         return;
       }
       await register({
         fullName: fullName.trim(),
-        phone: phone.trim(),
+        phone,
         password,
         email: email.trim() || undefined,
         userType: FARE_TYPE_TO_USER_TYPE[fareType],
         otpType: "PHONE",
         otpCode: code,
       });
-      Alert.alert("Account Created", "Your account is ready. Please log in to continue.");
+      showAlert("Account Created", "Your account is ready. Please log in to continue.");
       router.replace("/login");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Registration failed. Please try again.";
-      Alert.alert("Registration Failed", message);
+      showAlert("Registration Failed", message);
     } finally {
       setLoading(false);
     }
@@ -568,24 +571,15 @@ export default function SignUpScreen() {
 
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Phone Number</Text>
-                <View style={[styles.inputWrapper, errors.phone ? styles.inputWrapperError : null]}>
-                  <MaterialIcons name="phone" size={20} color={colors.muted} style={styles.inputIcon} />
-                  <TextInput
-                    ref={phoneRef}
-                    style={styles.input}
-                    placeholder="+977-98xxxxxxxx"
-                    placeholderTextColor={colors.muted}
-                    value={phone}
-                    onChangeText={setPhone}
-                    editable={!loading}
-                    keyboardType="phone-pad"
-                    autoCapitalize="none"
-                    autoComplete="tel"
-                    textContentType="telephoneNumber"
-                    returnKeyType="done"
-                    onSubmitEditing={handleProfileNext}
-                  />
-                </View>
+                <PhoneInput
+                  ref={phoneRef}
+                  value={phone}
+                  onChangeText={setPhone}
+                  error={!!errors.phone}
+                  editable={!loading}
+                  returnKeyType="done"
+                  onSubmitEditing={handleProfileNext}
+                />
                 {errors.phone ? <Text style={styles.errorText}>{errors.phone}</Text> : null}
               </View>
 

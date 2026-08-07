@@ -1,7 +1,9 @@
-import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, Alert, ActivityIndicator } from "react-native";
+import { ScrollView, Text, View, StyleSheet, Pressable, useWindowDimensions, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { BrandLogo } from "@/components/brand-logo";
+import { PhoneInput, isValidNepalPhone } from "@/components/phone-input";
+import { showAlert } from "@/lib/alert";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -23,7 +25,8 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     const newErrors: { phone?: string; password?: string } = {};
-    if (!phone.trim()) newErrors.phone = "Phone number is required";
+    if (!phone) newErrors.phone = "Phone number is required";
+    else if (!isValidNepalPhone(phone)) newErrors.phone = "Enter a valid 10-digit number starting with 97 or 98";
     if (!password) newErrors.password = "Password is required";
     if (newErrors.phone || newErrors.password) {
       setErrors(newErrors);
@@ -33,11 +36,11 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      await login({ phone: phone.trim(), password });
+      await login({ phone, password });
       router.replace("/(tabs)");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Login failed. Please try again.";
-      Alert.alert("Login Failed", message);
+      showAlert("Login Failed", message);
     } finally {
       setLoading(false);
     }
@@ -196,29 +199,15 @@ export default function LoginScreen() {
             {/* Phone Input */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Phone Number</Text>
-              <View style={[styles.inputWrapper, errors.phone ? styles.inputWrapperError : null]}>
-                <MaterialIcons
-                  name="phone"
-                  size={20}
-                  color={colors.muted}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Enter your phone number"
-                  placeholderTextColor={colors.muted}
-                  value={phone}
-                  onChangeText={setPhone}
-                  editable={!loading}
-                  keyboardType="phone-pad"
-                  autoCapitalize="none"
-                  autoComplete="tel"
-                  textContentType="telephoneNumber"
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => passwordRef.current?.focus()}
-                />
-              </View>
+              <PhoneInput
+                value={phone}
+                onChangeText={setPhone}
+                error={!!errors.phone}
+                editable={!loading}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordRef.current?.focus()}
+              />
               {errors.phone ? <Text style={styles.errorText}>{errors.phone}</Text> : null}
             </View>
 
