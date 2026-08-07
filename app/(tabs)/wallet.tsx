@@ -5,11 +5,11 @@ import {
   Pressable,
   StyleSheet,
   Modal,
-  Alert,
   ActivityIndicator,
   RefreshControl,
   useWindowDimensions,
 } from "react-native";
+import { showAlert } from "@/lib/alert";
 import { useState } from "react";
 import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
@@ -84,7 +84,7 @@ export default function WalletScreen() {
         await balanceQuery.refetch();
       }
     } catch (error) {
-      Alert.alert(
+      showAlert(
         "Top up failed",
         error instanceof Error ? error.message : "Something went wrong. Please try again.",
       );

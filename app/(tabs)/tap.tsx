@@ -1,4 +1,5 @@
-import { View, Text, StyleSheet, ActivityIndicator, Alert, useWindowDimensions } from "react-native";
+import { View, Text, StyleSheet, ActivityIndicator, useWindowDimensions } from "react-native";
+import { showAlert } from "@/lib/alert";
 import { useCallback, useEffect, useState } from "react";
 import QRCode from "react-native-qrcode-svg";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -56,7 +57,7 @@ export default function TapScreen() {
       setToken(response.token);
       setExpiresAt(Date.now() + TOKEN_TTL_MS);
     } catch (error) {
-      Alert.alert("Could not generate code", error instanceof Error ? error.message : "Try again.");
+      showAlert("Could not generate code", error instanceof Error ? error.message : "Try again.");
     } finally {
       setGenerating(false);
     }
@@ -78,13 +79,13 @@ export default function TapScreen() {
         request: { lat: coords?.lat ?? 0, lon: coords?.lon ?? 0, method: "QR" },
       });
       const fare = result.discountedFare ?? result.baseFare;
-      Alert.alert(
+      showAlert(
         "Trip Completed",
         fare != null ? `Fare charged: NPR ${fare.toFixed(2)}` : "Thanks for riding with Yugo!",
       );
       setToken(null);
     } catch (error) {
-      Alert.alert("Tap out failed", error instanceof Error ? error.message : "Try again.");
+      showAlert("Tap out failed", error instanceof Error ? error.message : "Try again.");
     }
   };
 

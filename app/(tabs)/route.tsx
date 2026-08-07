@@ -7,19 +7,21 @@ import {
   ScrollView,
   Pressable,
   StyleSheet,
-  Alert,
   Modal,
   useWindowDimensions,
 } from "react-native";
+import { showAlert } from "@/lib/alert";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { TextInput } from "@/components/ui/text-input";
 import { Card } from "@/components/ui/card";
 import { useStops } from "@/hooks/queries/use-routes";
 import { JourneyMap } from "@/components/journey-map";
+import { NearbyStopsMap } from "@/components/nearby-stops-map";
 import { usePlanJourney } from "@/hooks/queries/use-journey";
+import { getNearestStop } from "@/lib/api/services/route.service";
 import { searchPlaces, resolvePlace } from "@/lib/api/services/places.service";
 import { ApiError } from "@/lib/api/client";
 import type { Journey, JourneyRequest, RankPreference, Stop } from "@/lib/api/types";
@@ -64,6 +66,9 @@ export default function RouteScreen() {
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const [locating, setLocating] = useState(false);
+  const [userCoords, setUserCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [nearestStop, setNearestStop] = useState<Stop | null>(null);
+  const didInit = useRef(false);
 
   // Map picker
   const [mapPickerField, setMapPickerField] = useState<Field | null>(null);
@@ -97,6 +102,32 @@ export default function RouteScreen() {
     if (activeField === "origin" && !destination) setActiveField("destination");
   };
 
+  // On first load, locate the rider and recommend the nearest stop as the origin.
+  useEffect(() => {
+    if (didInit.current) return;
+    didInit.current = true;
+    (async () => {
+      try {
+        let { status } = await Location.getForegroundPermissionsAsync();
+        if (status !== "granted") {
+          status = (await Location.requestForegroundPermissionsAsync()).status;
+        }
+        if (status !== "granted") return;
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        const coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+        setUserCoords(coords);
+        const stop = await getNearestStop(coords.latitude, coords.longitude);
+        setNearestStop(stop);
+        // Prefill origin only if the rider hasn't already chosen one.
+        setOrigin((cur) => cur ?? { kind: "stop", stop, label: stop.name });
+        setFromText((cur) => cur || stop.name);
+        setActiveField("destination");
+      } catch {
+        // Location/nearest-stop unavailable — planner still works manually.
+      }
+    })();
+  }, []);
+
   const handleTextChange = (field: Field, text: string) => {
     setActiveField(field);
     if (field === "origin") {
@@ -123,7 +154,7 @@ export default function RouteScreen() {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert("Location off", "Allow location access to use your current position.");
+        showAlert("Location off", "Allow location access to use your current position.");
         return;
       }
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -134,7 +165,7 @@ export default function RouteScreen() {
       } catch {}
       setEndpoint(field, { kind: "point", lat: pos.coords.latitude, lon: pos.coords.longitude, label });
     } catch {
-      Alert.alert("Location error", "Could not get your current location.");
+      showAlert("Location error", "Could not get your current location.");
     } finally {
       setLocating(false);
     }
@@ -167,9 +198,9 @@ export default function RouteScreen() {
         setEndpoint(field, { kind: "point", lat: geo[0].latitude, lon: geo[0].longitude, label: text });
         return;
       }
-      Alert.alert("Not found", `Could not find "${text}" on the map.`);
+      showAlert("Not found", `Could not find "${text}" on the map.`);
     } catch {
-      Alert.alert("Search failed", "Place search is unavailable right now.");
+      showAlert("Search failed", "Place search is unavailable right now.");
     }
   };
 
@@ -212,7 +243,7 @@ export default function RouteScreen() {
   const handleSearch = async () => {
     const req = buildRequest();
     if (!req) {
-      Alert.alert("Pick both ends", "Select an origin and a destination.");
+      showAlert("Pick both ends", "Select an origin and a destination.");
       return;
     }
     try {
@@ -220,7 +251,7 @@ export default function RouteScreen() {
       setJourneys(result.journeys);
       setSelectedRank(result.journeys[0]?.rank ?? null);
     } catch (error) {
-      Alert.alert("Journey planning failed", errorMessage(error));
+      showAlert("Journey planning failed", errorMessage(error));
     }
   };
 
@@ -230,6 +261,8 @@ export default function RouteScreen() {
     fieldActions: { flexDirection: "row", gap: 16, marginTop: 4, marginBottom: 8 },
     fieldAction: { flexDirection: "row", alignItems: "center", gap: 4 },
     fieldActionText: { fontSize: 12, color: colors.primary, fontWeight: "600" },
+    nearestChip: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 8, paddingHorizontal: 12, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary, marginBottom: 12 },
+    nearestChipText: { fontSize: 12, fontWeight: "600", color: colors.primary },
     popularStopsLabel: { fontSize: 14, fontWeight: "700", color: colors.foreground, marginBottom: 12 },
     popularStopsContainer: { flexDirection: "row", gap: 8, marginBottom: 16, flexWrap: "wrap" },
     stopPill: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: colors.primary, backgroundColor: "transparent" },
@@ -323,6 +356,16 @@ export default function RouteScreen() {
           </View>
         </View>
 
+        {nearestStop && (
+          <Pressable
+            style={styles.nearestChip}
+            onPress={() => setEndpoint("origin", { kind: "stop", stop: nearestStop, label: nearestStop.name })}
+          >
+            <MaterialIcons name="near-me" size={14} color={colors.primary} />
+            <Text style={styles.nearestChipText}>Nearest stop: {nearestStop.name}</Text>
+          </Pressable>
+        )}
+
         {!activeResolved && (
           <>
             <Text style={styles.popularStopsLabel}>{suggestionsLabel}</Text>
@@ -376,6 +419,21 @@ export default function RouteScreen() {
             <Text style={styles.mapHint}>
               Tap the map to expand · tap a route below to preview it · green pins are live buses
             </Text>
+          </View>
+        )}
+
+        {(!journeys || journeys.length === 0) && (
+          <View style={styles.mapContainer}>
+            <NearbyStopsMap
+              stops={stops}
+              userCoords={userCoords}
+              highlightStopId={nearestStop?.stopId}
+              onSelectStop={(s) => {
+                const field: Field = !origin ? "origin" : !destination ? "destination" : activeField;
+                setEndpoint(field, { kind: "stop", stop: s, label: s.name });
+              }}
+            />
+            <Text style={styles.mapHint}>Nearby stops · tap a pin to set origin or destination</Text>
           </View>
         )}
 
