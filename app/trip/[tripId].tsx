@@ -1,48 +1,158 @@
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Pressable } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useMemo } from "react";
 import { MaterialIcons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { ScreenContainer } from "@/components/screen-container";
-import { Card } from "@/components/ui/card";
+import { LiveBusesMap } from "@/components/live-buses-map";
 import { useColors } from "@/hooks/use-colors";
 import { useTripDetail } from "@/hooks/queries/use-trips";
+import { useRouteDetail } from "@/hooks/queries/use-routes";
+import { useRouteBusPositions } from "@/hooks/queries/use-tracking";
+import { parseRoutePath, regionForPoints, KATHMANDU } from "@/lib/geo";
+
+const STATUS_META: Record<string, { label: string; icon: keyof typeof MaterialIcons.glyphMap }> = {
+  COMPLETED: { label: "Completed", icon: "check-circle" },
+  CANCELLED: { label: "Cancelled", icon: "cancel" },
+  STARTED: { label: "In progress", icon: "directions-bus" },
+};
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
+}
+
+function formatTime(iso: string | null): string {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+function formatDuration(startedAt: string, completedAt: string | null): string {
+  if (!completedAt) return "—";
+  const minutes = Math.round((new Date(completedAt).getTime() - new Date(startedAt).getTime()) / 60_000);
+  if (minutes < 1) return "<1 min";
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
 
 export default function TripDetailScreen() {
   const colors = useColors();
   const router = useRouter();
   const { tripId } = useLocalSearchParams<{ tripId: string }>();
   const { data: trip, isLoading, isError } = useTripDetail(tripId ?? null);
+  const isLive = trip?.status === "STARTED";
+
+  const { data: routeDetail } = useRouteDetail(isLive ? (trip?.routeId ?? null) : null);
+  const { data: routeBuses } = useRouteBusPositions(isLive ? (trip?.routeId ?? null) : null);
+
+  const path = useMemo(() => parseRoutePath(routeDetail?.path ?? null), [routeDetail]);
+  const markers = useMemo(
+    () => (routeBuses ?? []).map((b) => ({ busId: b.busId, latitude: b.lat, longitude: b.lon, seen: b.observedAt })),
+    [routeBuses],
+  );
+  const region = useMemo(() => regionForPoints(path.length >= 2 ? path : markers), [path, markers]);
 
   const fare = trip ? (trip.discountedFare ?? trip.baseFare) : null;
   const discounted =
     trip && trip.baseFare != null && trip.discountedFare != null && trip.discountedFare < trip.baseFare;
+  const meta = trip ? STATUS_META[trip.status] : null;
+
+  const tags = trip
+    ? [
+        trip.routeCode ? `Route ${trip.routeCode}` : null,
+        trip.fareMode,
+        trip.vehicleId ? `Bus ${trip.vehicleId.slice(0, 6)}` : null,
+      ].filter((t): t is string => Boolean(t))
+    : [];
 
   const styles = StyleSheet.create({
-    header: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 16 },
+    header: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 16, paddingHorizontal: 16 },
     back: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, justifyContent: "center", alignItems: "center" },
     title: { fontSize: 18, fontWeight: "700", color: colors.foreground },
     center: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 80, gap: 8 },
     muted: { color: colors.muted, fontSize: 14 },
-    routeCard: { marginBottom: 16, padding: 16, gap: 4 },
-    routeName: { fontSize: 18, fontWeight: "700", color: colors.foreground },
-    routeCode: { fontSize: 12, color: colors.muted, fontWeight: "600" },
-    statusPill: { alignSelf: "flex-start", marginTop: 8, paddingVertical: 4, paddingHorizontal: 10, borderRadius: 6, fontSize: 11, fontWeight: "700", backgroundColor: colors.primary, color: colors.background },
-    section: { marginBottom: 16, padding: 16 },
-    sectionTitle: { fontSize: 12, fontWeight: "700", color: colors.muted, marginBottom: 12, textTransform: "uppercase" },
-    stopRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
+
+    hero: {
+      marginHorizontal: 16,
+      marginBottom: 16,
+      borderRadius: 20,
+      padding: 20,
+    },
+    heroTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+    statusPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      backgroundColor: "rgba(255,255,255,0.18)",
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+    },
+    statusPillText: { color: colors.background, fontWeight: "700", fontSize: 12 },
+    heroDate: { color: colors.background, opacity: 0.75, fontSize: 12, fontWeight: "600" },
+    fareLabel: { color: colors.background, opacity: 0.75, fontSize: 12, marginTop: 18, marginBottom: 4 },
+    fareValue: { color: colors.background, fontSize: 34, fontWeight: "800" },
+    fareStrike: { color: colors.background, opacity: 0.6, fontSize: 13, textDecorationLine: "line-through", marginTop: 2 },
+
+    journey: {
+      marginHorizontal: 16,
+      marginBottom: 16,
+      borderRadius: 16,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 16,
+    },
+    stopRow: { flexDirection: "row", gap: 12 },
+    stopMarkerCol: { alignItems: "center", width: 16 },
     stopDot: { width: 10, height: 10, borderRadius: 5 },
-    stopName: { fontSize: 15, color: colors.foreground, flex: 1 },
-    stopTime: { fontSize: 12, color: colors.muted },
-    connector: { width: 2, height: 16, backgroundColor: colors.border, marginLeft: 4 },
-    fareRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 8 },
-    fareLabel: { fontSize: 14, color: colors.muted },
-    fareValue: { fontSize: 14, color: colors.foreground, fontWeight: "600" },
-    fareTotal: { fontSize: 18, fontWeight: "800", color: colors.foreground },
-    strike: { textDecorationLine: "line-through", color: colors.muted },
+    stopLine: { width: 2, flex: 1, backgroundColor: colors.border, marginVertical: 2 },
+    stopTextCol: { flex: 1, paddingBottom: 18 },
+    stopLabel: { fontSize: 11, color: colors.muted, marginBottom: 2 },
+    stopName: { fontSize: 14, fontWeight: "600", color: colors.foreground },
+    stopTime: { fontSize: 12, color: colors.muted, marginTop: 2 },
+
+    statsRow: {
+      flexDirection: "row",
+      marginHorizontal: 16,
+      marginBottom: 16,
+      gap: 8,
+    },
+    statCard: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 14,
+      alignItems: "center",
+    },
+    statValue: { fontSize: 15, fontWeight: "700", color: colors.foreground },
+    statLabel: { fontSize: 11, color: colors.muted, marginTop: 4 },
+
+    mapWrap: {
+      height: 220,
+      marginHorizontal: 16,
+      marginBottom: 16,
+      borderRadius: 16,
+      overflow: "hidden",
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginHorizontal: 16 },
+    tag: {
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 999,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    tagText: { fontSize: 11, fontWeight: "600", color: colors.muted },
   });
 
   return (
     <ScreenContainer containerClassName="bg-background">
-      <ScrollView showsVerticalScrollIndicator={false} style={{ paddingHorizontal: 16 }}>
+      <ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Pressable style={styles.back} onPress={() => router.back()}>
             <MaterialIcons name="arrow-back" size={22} color={colors.foreground} />
@@ -64,54 +174,94 @@ export default function TripDetailScreen() {
           </View>
         )}
 
-        {trip && (
+        {trip && meta && (
           <>
-            <Card style={styles.routeCard}>
-              <Text style={styles.routeName}>{trip.routeName || "Bus trip"}</Text>
-              {trip.routeCode ? <Text style={styles.routeCode}>{trip.routeCode}</Text> : null}
-              <Text style={styles.statusPill}>
-                {trip.status.charAt(0) + trip.status.slice(1).toLowerCase()}
-              </Text>
-            </Card>
-
-            <Card style={styles.section}>
-              <Text style={styles.sectionTitle}>Journey</Text>
-              <View style={styles.stopRow}>
-                <View style={[styles.stopDot, { backgroundColor: colors.primary }]} />
-                <Text style={styles.stopName}>{trip.startStop?.name ?? "Boarding stop"}</Text>
-                <Text style={styles.stopTime}>
-                  {new Date(trip.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
-                </Text>
-              </View>
-              <View style={styles.connector} />
-              <View style={styles.stopRow}>
-                <View style={[styles.stopDot, { backgroundColor: colors.muted }]} />
-                <Text style={styles.stopName}>{trip.endStop?.name ?? (trip.completedAt ? "Alighting stop" : "In progress")}</Text>
-                <Text style={styles.stopTime}>
-                  {trip.completedAt
-                    ? new Date(trip.completedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-                    : "—"}
-                </Text>
-              </View>
-            </Card>
-
-            <Card style={styles.section}>
-              <Text style={styles.sectionTitle}>Fare</Text>
-              {discounted && (
-                <View style={styles.fareRow}>
-                  <Text style={styles.fareLabel}>Base fare</Text>
-                  <Text style={[styles.fareValue, styles.strike]}>
-                    {trip.currency} {Number(trip.baseFare).toFixed(2)}
-                  </Text>
+            <LinearGradient
+              colors={[colors.primary, colors.primaryLight]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.hero}
+            >
+              <View style={styles.heroTopRow}>
+                <View style={styles.statusPill}>
+                  <MaterialIcons name={meta.icon} size={14} color={colors.background} />
+                  <Text style={styles.statusPillText}>{meta.label}</Text>
                 </View>
-              )}
-              <View style={styles.fareRow}>
-                <Text style={styles.fareLabel}>{discounted ? "Discounted fare" : "Total fare"}</Text>
-                <Text style={styles.fareTotal}>
-                  {fare != null ? `${trip.currency} ${Number(fare).toFixed(2)}` : "—"}
-                </Text>
+                <Text style={styles.heroDate}>{formatDate(trip.startedAt)}</Text>
               </View>
-            </Card>
+              <Text style={styles.fareLabel}>{discounted ? "You paid" : "Fare"}</Text>
+              <Text style={styles.fareValue}>
+                {fare != null ? `${trip.currency} ${Number(fare).toFixed(2)}` : "—"}
+              </Text>
+              {discounted && (
+                <Text style={styles.fareStrike}>
+                  {trip.currency} {Number(trip.baseFare).toFixed(2)}
+                </Text>
+              )}
+            </LinearGradient>
+
+            {isLive && (
+              <View style={styles.mapWrap}>
+                <LiveBusesMap
+                  initialRegion={KATHMANDU}
+                  region={region}
+                  path={path}
+                  markers={markers}
+                  strokeColor={colors.primary}
+                />
+              </View>
+            )}
+
+            <View style={styles.journey}>
+              <View style={styles.stopRow}>
+                <View style={styles.stopMarkerCol}>
+                  <View style={[styles.stopDot, { backgroundColor: colors.primary }]} />
+                  <View style={styles.stopLine} />
+                </View>
+                <View style={styles.stopTextCol}>
+                  <Text style={styles.stopLabel}>Boarded</Text>
+                  <Text style={styles.stopName}>{trip.startStop?.name ?? "Stop not recorded"}</Text>
+                  <Text style={styles.stopTime}>{formatTime(trip.startedAt)}</Text>
+                </View>
+              </View>
+              <View style={styles.stopRow}>
+                <View style={styles.stopMarkerCol}>
+                  <View style={[styles.stopDot, { backgroundColor: colors.muted }]} />
+                </View>
+                <View style={[styles.stopTextCol, { paddingBottom: 0 }]}>
+                  <Text style={styles.stopLabel}>{trip.completedAt ? "Alighted" : "Status"}</Text>
+                  <Text style={styles.stopName}>
+                    {trip.endStop?.name ?? (trip.completedAt ? "Stop not recorded" : "Trip in progress")}
+                  </Text>
+                  <Text style={styles.stopTime}>{formatTime(trip.completedAt)}</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.statsRow}>
+              <View style={styles.statCard}>
+                <Text style={styles.statValue}>{formatDuration(trip.startedAt, trip.completedAt)}</Text>
+                <Text style={styles.statLabel}>Duration</Text>
+              </View>
+              <View style={styles.statCard}>
+                <Text style={styles.statValue}>{formatTime(trip.startedAt)}</Text>
+                <Text style={styles.statLabel}>Started</Text>
+              </View>
+              <View style={styles.statCard}>
+                <Text style={styles.statValue}>{formatTime(trip.completedAt)}</Text>
+                <Text style={styles.statLabel}>Completed</Text>
+              </View>
+            </View>
+
+            {tags.length > 0 && (
+              <View style={styles.tagsRow}>
+                {tags.map((tag) => (
+                  <View key={tag} style={styles.tag}>
+                    <Text style={styles.tagText}>{tag}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </>
         )}
       </ScrollView>

@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import * as routeService from "@/lib/api/services/route.service";
 import { queryKeys } from "@/lib/query-client";
+import type { PageParams } from "@/lib/api/types";
 
-export function useRoutes() {
+export function useRoutes(params?: PageParams) {
   return useQuery({
-    queryKey: queryKeys.routes,
-    queryFn: () => routeService.getRoutes(),
+    queryKey: params ? [...queryKeys.routes, params] : queryKeys.routes,
+    queryFn: () => routeService.getRoutes(params),
   });
 }
 
