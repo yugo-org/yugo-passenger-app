@@ -11,29 +11,18 @@ import {
 } from "react-native";
 import { showAlert } from "@/lib/alert";
 import { useState } from "react";
+import { useRouter, type Href } from "expo-router";
 import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
 import { Button } from "@/components/ui/button";
+import { TransactionRow } from "@/components/transaction-row";
 import { useColors } from "@/hooks/use-colors";
 import { useWalletBalance, useTransactions, useTopUp } from "@/hooks/queries/use-wallet";
 import { TOP_UP_AMOUNTS } from "@/constants/const";
-import type { TransactionSummary, TransactionType } from "@/lib/api/types";
 import { MaterialIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
-
-const TYPE_LABELS: Record<TransactionType, string> = {
-  TOPUP: "Top up",
-  FARE: "Bus fare",
-  REFUND: "Refund",
-  ADJUSTMENT: "Adjustment",
-};
-
-function isCredit(transaction: TransactionSummary): boolean {
-  if (transaction.type === "FARE") return false;
-  if (transaction.type === "TOPUP" || transaction.type === "REFUND") return true;
-  return transaction.amount >= 0;
-}
+import * as Linking from "expo-linking";
 
 // Idempotency-Key must be a valid UUID (backend stores it in a UUID column).
 function uuidv4(): string {
@@ -48,6 +37,7 @@ function uuidv4(): string {
 
 export default function WalletScreen() {
   const colors = useColors();
+  const router = useRouter();
   const balanceQuery = useWalletBalance();
   const transactionsQuery = useTransactions();
   const topUp = useTopUp();
@@ -76,11 +66,15 @@ export default function WalletScreen() {
   const handleTopUp = async (amount: number) => {
     try {
       const idempotencyKey = uuidv4();
-      const result = await topUp.mutateAsync({ amount, idempotencyKey });
+      // Deep link the webhook redirects back to; openAuthSessionAsync closes the
+      // in-app browser when it sees this URL, returning the user to the app.
+      const returnUrl = Linking.createURL("wallet-result");
+      const result = await topUp.mutateAsync({ amount, idempotencyKey, returnUrl });
       setShowTopUpModal(false);
       setSelectedAmount(null);
       if (result.paymentUrl) {
-        await WebBrowser.openBrowserAsync(result.paymentUrl);
+        await WebBrowser.openAuthSessionAsync(result.paymentUrl, returnUrl);
+        // Whether completed or dismissed, pull the latest balance (webhook credits server-side).
         await balanceQuery.refetch();
       }
     } catch (error) {
@@ -184,49 +178,18 @@ export default function WalletScreen() {
     filterPillTextActive: {
       color: colors.background,
     },
-    transactionRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      backgroundColor: colors.surface,
-      borderRadius: 12,
-      padding: 12,
+    transactionsList: {
       marginHorizontal: horizontalPadding,
       marginBottom: 8,
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
     },
-    transactionIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 8,
-      backgroundColor: colors.primary,
-      justifyContent: "center",
-      alignItems: "center",
-      marginRight: 12,
-    },
-    transactionInfo: {
-      flex: 1,
-    },
-    transactionLabel: {
-      fontSize: 12,
-      fontWeight: "600",
-      color: colors.foreground,
-      marginBottom: 2,
-    },
-    transactionDate: {
-      fontSize: 10,
-      color: colors.muted,
-    },
-    transactionAmount: {
-      fontSize: 12,
-      fontWeight: "700",
-      marginRight: 8,
-    },
-    transactionAmountPositive: {
-      color: colors.success,
-    },
-    transactionAmountNegative: {
-      color: colors.error,
+    transactionDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: colors.border,
     },
     emptyState: {
       alignItems: "center",
@@ -387,47 +350,17 @@ export default function WalletScreen() {
             </Text>
           </View>
         ) : (
-          filteredTransactions.map((transaction) => {
-            const credit = isCredit(transaction);
-            return (
-              <View key={transaction.id} style={styles.transactionRow}>
-                <View
-                  style={[
-                    styles.transactionIcon,
-                    {
-                      backgroundColor:
-                        transaction.type === "FARE" ? colors.primary : colors.success,
-                    },
-                  ]}
-                >
-                  <MaterialIcons
-                    name={transaction.type === "FARE" ? "directions-bus" : "arrow-upward"}
-                    size={20}
-                    color={colors.background}
-                  />
-                </View>
-                <View style={styles.transactionInfo}>
-                  <Text style={styles.transactionLabel} numberOfLines={1} ellipsizeMode="tail">
-                    {TYPE_LABELS[transaction.type]}
-                  </Text>
-                  <Text style={styles.transactionDate}>
-                    {new Date(transaction.createdAt).toLocaleDateString()}
-                  </Text>
-                </View>
-                <Text
-                  style={[
-                    styles.transactionAmount,
-                    credit
-                      ? styles.transactionAmountPositive
-                      : styles.transactionAmountNegative,
-                  ]}
-                >
-                  {credit ? "+" : "-"}
-                  NPR {Math.abs(Number(transaction.amount)).toFixed(2)}
-                </Text>
+          <View style={styles.transactionsList}>
+            {filteredTransactions.map((transaction, i) => (
+              <View key={transaction.id}>
+                <TransactionRow
+                  transaction={transaction}
+                  onPress={() => router.push(`/transaction/${transaction.id}` as Href)}
+                />
+                {i < filteredTransactions.length - 1 && <View style={styles.transactionDivider} />}
               </View>
-            );
-          })
+            ))}
+          </View>
         )}
       </ScrollView>
 

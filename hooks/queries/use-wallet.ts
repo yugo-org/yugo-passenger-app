@@ -16,11 +16,26 @@ export function useTransactions() {
   });
 }
 
+export function useTransaction(transactionId: string | null) {
+  return useQuery({
+    queryKey: transactionId ? [...queryKeys.transactions, transactionId] : ["wallet", "transactions", "none"],
+    queryFn: () => walletService.getTransaction(transactionId!),
+    enabled: Boolean(transactionId),
+  });
+}
+
 export function useTopUp() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ amount, idempotencyKey }: { amount: number; idempotencyKey: string }) =>
-      walletService.topUp(amount, idempotencyKey),
+    mutationFn: ({
+      amount,
+      idempotencyKey,
+      returnUrl,
+    }: {
+      amount: number;
+      idempotencyKey: string;
+      returnUrl?: string;
+    }) => walletService.topUp(amount, idempotencyKey, returnUrl),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.wallet });
       void queryClient.invalidateQueries({ queryKey: queryKeys.transactions });

@@ -32,7 +32,7 @@ export async function getTransactions(params?: PageParams): Promise<Page<Transac
 }
 
 export async function getTransaction(transactionId: string): Promise<Transaction> {
-  const { data } = await apiClient.get<Transaction>(`${BASE}/transactions/user/${transactionId}`);
+  const { data } = await apiClient.get<Transaction>(`${BASE}/transactions/${transactionId}`);
   return data;
 }
 
@@ -41,14 +41,18 @@ export async function getTransaction(transactionId: string): Promise<Transaction
  * opened in the browser to complete payment. Requires an idempotency key so
  * retries never double-charge.
  */
-export async function topUp(amount: number, idempotencyKey: string): Promise<Transaction> {
+export async function topUp(
+  amount: number,
+  idempotencyKey: string,
+  returnUrl?: string,
+): Promise<Transaction> {
   if (env.useMocks) {
     await mocks.mockDelay();
     return mocks.mockTopUpTransaction(amount);
   }
   const { data } = await apiClient.post<Transaction>(
     `${BASE}/topup`,
-    { amount },
+    { amount, returnUrl },
     { headers: { "Idempotency-Key": idempotencyKey } },
   );
   return data;
