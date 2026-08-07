@@ -3,13 +3,13 @@ import { showAlert } from "@/lib/alert";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import * as ImagePicker from "expo-image-picker";
-import { useQuery } from "@tanstack/react-query";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ScreenContainer } from "@/components/screen-container";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
+import { useVerificationRequests } from "@/hooks/queries/use-verification";
 import * as verification from "@/lib/api/services/verification.service";
 import type { DocumentType, VerificationRequestType } from "@/lib/api/types";
 
@@ -28,9 +28,17 @@ const OPTIONS: {
 function statusColor(status: string | undefined, colors: ReturnType<typeof useColors>) {
   switch ((status ?? "").toUpperCase()) {
     case "APPROVED": return colors.success;
-    case "REJECTED": return "#ef4444";
+    case "REJECTED": return colors.error;
+    case "PENDING": return colors.warning;
     default: return colors.muted;
   }
+}
+
+function formatLabel(value: string): string {
+  return value
+    .replace(/_/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 export default function KycScreen() {
@@ -42,13 +50,11 @@ export default function KycScreen() {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const requests = useQuery({
-    queryKey: ["verification", user?.id],
-    queryFn: () => verification.getVerificationRequests(user!.id),
-    enabled: !!user?.id,
-  });
+  const requests = useVerificationRequests(user?.id);
 
   const option = OPTIONS.find((o) => o.key === selected)!;
+  const existingForSelected = requests.data?.find((r) => r.requestType === selected);
+  const isLocked = existingForSelected && existingForSelected.status?.toUpperCase() !== "REJECTED";
 
   const pickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -57,7 +63,7 @@ export default function KycScreen() {
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"],
       quality: 0.7,
       allowsEditing: true,
     });
@@ -104,9 +110,13 @@ export default function KycScreen() {
     picker: { borderWidth: 1, borderStyle: "dashed", borderColor: colors.border, borderRadius: 12, padding: 20, alignItems: "center", gap: 8 },
     preview: { width: "100%", height: 180, borderRadius: 12, marginBottom: 12 },
     reqRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 8 },
+    thumbRow: { flexDirection: "row", gap: 8, paddingBottom: 8 },
+    thumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: colors.surface },
     reqType: { fontSize: 14, color: colors.foreground },
     reqStatus: { fontSize: 12, fontWeight: "700" },
     muted: { color: colors.muted, fontSize: 13 },
+    statusBanner: { flexDirection: "row", alignItems: "center", gap: 12 },
+    statusBannerTitle: { fontSize: 14, fontWeight: "600", color: colors.foreground, marginBottom: 2 },
   });
 
   return (
@@ -129,19 +139,50 @@ export default function KycScreen() {
           ))}
         </Card>
 
-        <Card style={styles.section}>
-          <Text style={styles.sectionTitle}>Document</Text>
-          <Text style={styles.hint}>{option.hint}</Text>
-          {imageUri && <Image source={{ uri: imageUri }} style={styles.preview} resizeMode="cover" />}
-          <Pressable style={styles.picker} onPress={pickImage}>
-            <MaterialIcons name={imageUri ? "check-circle" : "add-a-photo"} size={28} color={colors.primary} />
-            <Text style={styles.muted}>{imageUri ? "Change photo" : "Attach a photo"}</Text>
-          </Pressable>
-        </Card>
+        {isLocked ? (
+          <Card style={styles.section}>
+            <Text style={styles.sectionTitle}>Status</Text>
+            <View style={styles.statusBanner}>
+              <MaterialIcons
+                name={existingForSelected!.status?.toUpperCase() === "APPROVED" ? "check-circle" : "hourglass-top"}
+                size={22}
+                color={statusColor(existingForSelected!.kycStatus ?? existingForSelected!.status, colors)}
+              />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.statusBannerTitle}>{option.label} already requested</Text>
+                <Text style={styles.muted}>
+                  {existingForSelected!.status?.toUpperCase() === "APPROVED"
+                    ? "Approved — your discount is active."
+                    : "Under review. You'll be notified once approved."}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.reqStatus,
+                  { color: statusColor(existingForSelected!.kycStatus ?? existingForSelected!.status, colors) },
+                ]}
+              >
+                {formatLabel(existingForSelected!.kycStatus ?? existingForSelected!.status ?? "Pending")}
+              </Text>
+            </View>
+          </Card>
+        ) : (
+          <>
+            <Card style={styles.section}>
+              <Text style={styles.sectionTitle}>Document</Text>
+              <Text style={styles.hint}>{option.hint}</Text>
+              {imageUri && <Image source={{ uri: imageUri }} style={styles.preview} resizeMode="cover" />}
+              <Pressable style={styles.picker} onPress={pickImage}>
+                <MaterialIcons name={imageUri ? "check-circle" : "add-a-photo"} size={28} color={colors.primary} />
+                <Text style={styles.muted}>{imageUri ? "Change photo" : "Attach a photo"}</Text>
+              </Pressable>
+            </Card>
 
-        <Button onPress={submit} fullWidth disabled={submitting || !imageUri}>
-          {submitting ? "Submitting…" : "Submit for review"}
-        </Button>
+            <Button onPress={submit} fullWidth disabled={submitting || !imageUri}>
+              {submitting ? "Submitting…" : "Submit for review"}
+            </Button>
+          </>
+        )}
 
         <Card style={[styles.section, { marginTop: 16 }]}>
           <Text style={styles.sectionTitle}>Your requests</Text>
@@ -150,13 +191,20 @@ export default function KycScreen() {
             <Text style={styles.muted}>No verification requests yet.</Text>
           )}
           {requests.data?.map((r, i) => (
-            <View key={r.id ?? i} style={styles.reqRow}>
-              <Text style={styles.reqType}>
-                {(r.requestType ?? "Request").replace(/_/g, " ").toLowerCase()}
-              </Text>
-              <Text style={[styles.reqStatus, { color: statusColor(r.kycStatus ?? r.status, colors) }]}>
-                {(r.kycStatus ?? r.status ?? "PENDING").toUpperCase()}
-              </Text>
+            <View key={r.requestId ?? r.id ?? i}>
+              <View style={styles.reqRow}>
+                <Text style={styles.reqType}>{formatLabel(r.requestType ?? "Request")}</Text>
+                <Text style={[styles.reqStatus, { color: statusColor(r.kycStatus ?? r.status, colors) }]}>
+                  {formatLabel(r.kycStatus ?? r.status ?? "Pending")}
+                </Text>
+              </View>
+              {(r.documents?.length ?? 0) > 0 && (
+                <View style={styles.thumbRow}>
+                  {r.documents!.map((d) => (
+                    <Image key={d.docId} source={{ uri: d.s3Path }} style={styles.thumb} resizeMode="cover" />
+                  ))}
+                </View>
+              )}
             </View>
           ))}
         </Card>

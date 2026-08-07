@@ -174,9 +174,9 @@ export interface TripDetailResponse {
   userId: string;
   status: TripStatus;
   routeId: string;
-  routeCode: string;
-  routeName: string;
-  fareMode: string;
+  routeCode: string | null;
+  routeName: string | null;
+  fareMode: string | null;
   vehicleId: string | null;
   baseFare: number | null;
   discountedFare: number | null;
@@ -365,11 +365,20 @@ export interface VerificationSubmission {
   remarks?: string;
 }
 
+export interface DocumentDto {
+  docId: string;
+  docType: DocumentType;
+  /** Public photo URL (already resolved server-side — render directly). */
+  s3Path: string;
+}
+
 export interface VerificationRequestDto {
+  requestId?: string;
   id?: string;
   requestType?: VerificationRequestType;
   kycStatus?: KycStatus;
   status?: string;
+  documents?: DocumentDto[];
   remarks?: string;
   createdAt?: string;
 }
