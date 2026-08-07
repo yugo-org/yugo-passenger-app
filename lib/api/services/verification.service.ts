@@ -14,13 +14,12 @@ import type {
 
 /** Upload a document image (multipart). Returns the new documentId to attach to a request. */
 export async function uploadDocument(
-  userId: string,
   documentType: DocumentType,
   imageUri: string,
   purpose: string,
 ): Promise<DocumentUploadResponse> {
+  // userId is NOT sent — the gateway injects the authenticated X-User-Id header.
   const form = new FormData();
-  form.append("userId", userId);
   form.append("documentType", documentType);
   form.append("purpose", purpose);
 

@@ -1,4 +1,5 @@
-import { View, Text, ScrollView, StyleSheet, Pressable, Alert, ActivityIndicator, Image } from "react-native";
+import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Image } from "react-native";
+import { showAlert } from "@/lib/alert";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import * as ImagePicker from "expo-image-picker";
@@ -52,7 +53,7 @@ export default function KycScreen() {
   const pickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Permission needed", "Allow photo access to attach a document.");
+      showAlert("Permission needed", "Allow photo access to attach a document.");
       return;
     }
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -66,12 +67,12 @@ export default function KycScreen() {
   const submit = async () => {
     if (!user) return;
     if (!imageUri) {
-      Alert.alert("Attach a document", option.hint);
+      showAlert("Attach a document", option.hint);
       return;
     }
     setSubmitting(true);
     try {
-      const doc = await verification.uploadDocument(user.id, option.doc, imageUri, selected);
+      const doc = await verification.uploadDocument(option.doc, imageUri, selected);
       await verification.submitVerification({
         userId: user.id,
         fullName: user.fullName,
@@ -81,9 +82,9 @@ export default function KycScreen() {
       });
       setImageUri(null);
       await requests.refetch();
-      Alert.alert("Submitted", "Your document is under review. You'll be notified once approved.");
+      showAlert("Submitted", "Your document is under review. You'll be notified once approved.");
     } catch (e) {
-      Alert.alert("Upload failed", e instanceof Error ? e.message : "Please try again.");
+      showAlert("Upload failed", e instanceof Error ? e.message : "Please try again.");
     } finally {
       setSubmitting(false);
     }
