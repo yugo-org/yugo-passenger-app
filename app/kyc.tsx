@@ -49,12 +49,14 @@ export default function KycScreen() {
   const [selected, setSelected] = useState<VerificationRequestType>("STUDENT_DISCOUNT");
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [brokenThumbs, setBrokenThumbs] = useState<Set<string>>(new Set());
 
   const requests = useVerificationRequests(user?.id);
 
   const option = OPTIONS.find((o) => o.key === selected)!;
-  const existingForSelected = requests.data?.find((r) => r.requestType === selected);
-  const isLocked = existingForSelected && existingForSelected.status?.toUpperCase() !== "REJECTED";
+  // Only one verification can be in flight at a time — once any request is
+  // active, there's nothing to pick: just show where it stands.
+  const activeRequest = requests.data?.find((r) => r.status?.toUpperCase() !== "REJECTED");
 
   const pickImage = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -112,11 +114,11 @@ export default function KycScreen() {
     reqRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 8 },
     thumbRow: { flexDirection: "row", gap: 8, paddingBottom: 8 },
     thumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: colors.surface },
+    thumbFallback: { alignItems: "center", justifyContent: "center" },
     reqType: { fontSize: 14, color: colors.foreground },
     reqStatus: { fontSize: 12, fontWeight: "700" },
     muted: { color: colors.muted, fontSize: 13 },
-    statusBanner: { flexDirection: "row", alignItems: "center", gap: 12 },
-    statusBannerTitle: { fontSize: 14, fontWeight: "600", color: colors.foreground, marginBottom: 2 },
+    statusBanner: { flexDirection: "row", alignItems: "center", gap: 10 },
   });
 
   return (
@@ -129,45 +131,36 @@ export default function KycScreen() {
           <Text style={styles.title}>Verify your account</Text>
         </View>
 
-        <Card style={styles.section}>
-          <Text style={styles.sectionTitle}>What are you verifying?</Text>
-          {OPTIONS.map((o) => (
-            <Pressable key={o.key} style={styles.option} onPress={() => setSelected(o.key)}>
-              <View style={styles.radio}>{selected === o.key && <View style={styles.radioDot} />}</View>
-              <Text style={styles.optionLabel}>{o.label}</Text>
-            </Pressable>
-          ))}
-        </Card>
-
-        {isLocked ? (
+        {requests.isLoading ? (
           <Card style={styles.section}>
-            <Text style={styles.sectionTitle}>Status</Text>
+            <ActivityIndicator color={colors.primary} />
+          </Card>
+        ) : activeRequest ? (
+          <Card style={styles.section}>
             <View style={styles.statusBanner}>
               <MaterialIcons
-                name={existingForSelected!.status?.toUpperCase() === "APPROVED" ? "check-circle" : "hourglass-top"}
+                name={activeRequest.status?.toUpperCase() === "APPROVED" ? "check-circle" : "hourglass-top"}
                 size={22}
-                color={statusColor(existingForSelected!.kycStatus ?? existingForSelected!.status, colors)}
+                color={statusColor(activeRequest.kycStatus ?? activeRequest.status, colors)}
               />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.statusBannerTitle}>{option.label} already requested</Text>
-                <Text style={styles.muted}>
-                  {existingForSelected!.status?.toUpperCase() === "APPROVED"
-                    ? "Approved — your discount is active."
-                    : "Under review. You'll be notified once approved."}
-                </Text>
-              </View>
-              <Text
-                style={[
-                  styles.reqStatus,
-                  { color: statusColor(existingForSelected!.kycStatus ?? existingForSelected!.status, colors) },
-                ]}
-              >
-                {formatLabel(existingForSelected!.kycStatus ?? existingForSelected!.status ?? "Pending")}
+              <Text style={styles.muted}>
+                Your {formatLabel(activeRequest.requestType ?? "verification").toLowerCase()} request is{" "}
+                {formatLabel(activeRequest.kycStatus ?? activeRequest.status ?? "pending").toLowerCase()}.
               </Text>
             </View>
           </Card>
         ) : (
           <>
+            <Card style={styles.section}>
+              <Text style={styles.sectionTitle}>What are you verifying?</Text>
+              {OPTIONS.map((o) => (
+                <Pressable key={o.key} style={styles.option} onPress={() => setSelected(o.key)}>
+                  <View style={styles.radio}>{selected === o.key && <View style={styles.radioDot} />}</View>
+                  <Text style={styles.optionLabel}>{o.label}</Text>
+                </Pressable>
+              ))}
+            </Card>
+
             <Card style={styles.section}>
               <Text style={styles.sectionTitle}>Document</Text>
               <Text style={styles.hint}>{option.hint}</Text>
@@ -200,9 +193,21 @@ export default function KycScreen() {
               </View>
               {(r.documents?.length ?? 0) > 0 && (
                 <View style={styles.thumbRow}>
-                  {r.documents!.map((d) => (
-                    <Image key={d.docId} source={{ uri: d.s3Path }} style={styles.thumb} resizeMode="cover" />
-                  ))}
+                  {r.documents!.map((d) =>
+                    brokenThumbs.has(d.docId) ? (
+                      <View key={d.docId} style={[styles.thumb, styles.thumbFallback]}>
+                        <MaterialIcons name="image" size={22} color={colors.muted} />
+                      </View>
+                    ) : (
+                      <Image
+                        key={d.docId}
+                        source={{ uri: d.s3Path }}
+                        style={styles.thumb}
+                        resizeMode="cover"
+                        onError={() => setBrokenThumbs((prev) => new Set(prev).add(d.docId))}
+                      />
+                    ),
+                  )}
                 </View>
               )}
             </View>
