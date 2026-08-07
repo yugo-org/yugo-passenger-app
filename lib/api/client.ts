@@ -49,6 +49,12 @@ apiClient.interceptors.request.use(async (config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Let the platform set its own multipart boundary — the instance-level
+  // "application/json" default otherwise wins and the upload gets sent with
+  // the wrong Content-Type, silently dropping every form field server-side.
+  if (config.data instanceof FormData) {
+    delete config.headers["Content-Type"];
+  }
   return config;
 });
 
