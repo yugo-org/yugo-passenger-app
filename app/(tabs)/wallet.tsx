@@ -35,6 +35,17 @@ function isCredit(transaction: TransactionSummary): boolean {
   return transaction.amount >= 0;
 }
 
+// Idempotency-Key must be a valid UUID (backend stores it in a UUID column).
+function uuidv4(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
+  if (c?.randomUUID) return c.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 export default function WalletScreen() {
   const colors = useColors();
   const balanceQuery = useWalletBalance();
@@ -64,7 +75,7 @@ export default function WalletScreen() {
 
   const handleTopUp = async (amount: number) => {
     try {
-      const idempotencyKey = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const idempotencyKey = uuidv4();
       const result = await topUp.mutateAsync({ amount, idempotencyKey });
       setShowTopUpModal(false);
       setSelectedAmount(null);
