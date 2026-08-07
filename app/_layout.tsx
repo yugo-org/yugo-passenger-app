@@ -2,7 +2,8 @@ import "@/global.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import * as Location from "expo-location";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import "@/lib/_core/nativewind-pressable";
@@ -20,6 +21,11 @@ export const unstable_settings = {
 export default function RootLayout() {
   const [queryClient] = useState(createQueryClient);
 
+  // Ask for location once on startup so nearest-route / live buses / tap-in work.
+  useEffect(() => {
+    Location.requestForegroundPermissionsAsync().catch(() => {});
+  }, []);
+
   return (
     <ThemeProvider>
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
@@ -31,7 +37,6 @@ export default function RootLayout() {
                 <Stack.Screen name="signup" options={{ presentation: "fullScreenModal" }} />
                 <Stack.Screen name="forgot-password" options={{ presentation: "fullScreenModal" }} />
                 <Stack.Screen name="(tabs)" />
-                <Stack.Screen name="profile" />
                 <Stack.Screen name="trip/[tripId]" />
                 <Stack.Screen name="kyc" />
                 <Stack.Screen name="live-buses" />

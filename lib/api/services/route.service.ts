@@ -44,6 +44,21 @@ export async function getStops(params?: PageParams): Promise<Page<Stop>> {
   return data;
 }
 
+export interface NearbyRoute {
+  routeId: string;
+  code: string;
+  name: string;
+  distanceMeters: number;
+}
+
+/** Active routes whose path passes closest to a coordinate, nearest first. */
+export async function getNearbyRoutes(lat: number, lon: number, limit = 5): Promise<NearbyRoute[]> {
+  const { data } = await apiClient.get<NearbyRoute[]>("/api/v1/routes/nearby", {
+    params: { lat, lon, limit },
+  });
+  return data;
+}
+
 export async function getNearestStop(
   lat: number,
   lon: number,
