@@ -1,7 +1,6 @@
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Pressable } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { ScreenContainer } from "@/components/screen-container";
 import { isCredit } from "@/components/transaction-row";
 import { useColors } from "@/hooks/use-colors";
@@ -14,12 +13,12 @@ const TYPE_LABELS: Record<string, string> = {
   ADJUSTMENT: "Adjustment",
 };
 
-const STATUS_META: Record<string, { label: string; icon: keyof typeof MaterialIcons.glyphMap }> = {
-  COMPLETED: { label: "Completed", icon: "check-circle" },
-  PENDING: { label: "Pending", icon: "hourglass-top" },
-  FAILED: { label: "Failed", icon: "cancel" },
-  REVERSED: { label: "Reversed", icon: "undo" },
-  CANCELLED: { label: "Cancelled", icon: "cancel" },
+const STATUS_META: Record<string, { label: string; icon: keyof typeof MaterialIcons.glyphMap; tone: "success" | "warning" | "error" }> = {
+  COMPLETED: { label: "Completed", icon: "check-circle", tone: "success" },
+  PENDING: { label: "Pending", icon: "hourglass-top", tone: "warning" },
+  FAILED: { label: "Failed", icon: "cancel", tone: "error" },
+  REVERSED: { label: "Reversed", icon: "undo", tone: "warning" },
+  CANCELLED: { label: "Cancelled", icon: "cancel", tone: "error" },
 };
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -41,6 +40,11 @@ export default function TransactionDetailScreen() {
 
   const meta = transaction ? STATUS_META[transaction.status] ?? STATUS_META.PENDING : null;
   const credit = transaction ? isCredit(transaction) : true;
+  const toneColor = meta ? colors[meta.tone] : colors.warning;
+  // Nothing actually moved on a failed/cancelled transaction — don't color the
+  // amount like a completed credit/debit or it reads as money that moved.
+  const settled = meta?.tone !== "error";
+  const amountColor = !settled ? colors.muted : credit ? colors.success : colors.error;
 
   const rows: { label: string; value: string }[] = transaction
     ? [
@@ -60,21 +64,29 @@ export default function TransactionDetailScreen() {
     center: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 80, gap: 8 },
     muted: { color: colors.muted, fontSize: 14 },
 
-    hero: { marginHorizontal: 16, marginBottom: 16, borderRadius: 20, padding: 20 },
+    hero: {
+      marginHorizontal: 16,
+      marginBottom: 16,
+      borderRadius: 20,
+      padding: 20,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
     heroTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     statusPill: {
       flexDirection: "row",
       alignItems: "center",
       gap: 6,
-      backgroundColor: "rgba(255,255,255,0.18)",
+      backgroundColor: `${toneColor}1A`,
       paddingVertical: 6,
       paddingHorizontal: 12,
       borderRadius: 999,
     },
-    statusPillText: { color: colors.background, fontWeight: "700", fontSize: 12 },
-    heroDate: { color: colors.background, opacity: 0.75, fontSize: 12, fontWeight: "600" },
-    amountLabel: { color: colors.background, opacity: 0.75, fontSize: 12, marginTop: 18, marginBottom: 4 },
-    amountValue: { color: colors.background, fontSize: 34, fontWeight: "800" },
+    statusPillText: { color: toneColor, fontWeight: "700", fontSize: 12 },
+    heroDate: { color: colors.muted, fontSize: 12, fontWeight: "600" },
+    amountLabel: { color: colors.muted, fontSize: 12, marginTop: 18, marginBottom: 4 },
+    amountValue: { color: amountColor, fontSize: 34, fontWeight: "800" },
 
     table: {
       marginHorizontal: 16,
@@ -116,24 +128,19 @@ export default function TransactionDetailScreen() {
 
         {transaction && meta && (
           <>
-            <LinearGradient
-              colors={[colors.primary, colors.primaryLight]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.hero}
-            >
+            <View style={styles.hero}>
               <View style={styles.heroTopRow}>
                 <View style={styles.statusPill}>
-                  <MaterialIcons name={meta.icon} size={14} color={colors.background} />
+                  <MaterialIcons name={meta.icon} size={14} color={toneColor} />
                   <Text style={styles.statusPillText}>{meta.label}</Text>
                 </View>
                 <Text style={styles.heroDate}>{formatDateTime(transaction.createdAt)}</Text>
               </View>
               <Text style={styles.amountLabel}>{TYPE_LABELS[transaction.type] ?? transaction.type}</Text>
               <Text style={styles.amountValue}>
-                {credit ? "+" : "-"}NPR {Math.abs(Number(transaction.amount)).toFixed(2)}
+                {settled ? (credit ? "+" : "-") : ""}NPR {Math.abs(Number(transaction.amount)).toFixed(2)}
               </Text>
-            </LinearGradient>
+            </View>
 
             <View style={styles.table}>
               {rows.map((row, i) => (

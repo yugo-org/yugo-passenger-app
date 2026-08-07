@@ -73,7 +73,7 @@ export function TransactionRow({ transaction, onPress }: TransactionRowProps) {
         </View>
       </View>
       <Text style={styles.amount}>
-        {credit ? "+" : "-"}NPR {Math.abs(Number(transaction.amount)).toFixed(2)}
+        {isFailed ? "" : credit ? "+" : "-"}NPR {Math.abs(Number(transaction.amount)).toFixed(2)}
       </Text>
     </Pressable>
   );

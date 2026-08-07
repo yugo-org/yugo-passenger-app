@@ -104,20 +104,7 @@ export default function WalletScreen() {
       fontSize: 32,
       fontWeight: "700",
       color: colors.background,
-      marginBottom: 16,
-    },
-    accountTypeBadge: {
-      backgroundColor: colors.background,
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 12,
-      alignSelf: "flex-start",
-      marginBottom: 16,
-    },
-    accountTypeText: {
-      fontSize: 11,
-      fontWeight: "600",
-      color: colors.primary,
+      marginBottom: 20,
     },
     walletButtons: {
       flexDirection: "row",
@@ -294,11 +281,6 @@ export default function WalletScreen() {
                 NPR {Number(balanceQuery.data?.balance ?? 0).toFixed(2)}
               </Text>
             )}
-            <View style={styles.accountTypeBadge}>
-              <Text style={styles.accountTypeText}>
-                {balanceQuery.data?.currency ?? "NPR"} WALLET
-              </Text>
-            </View>
             <View style={styles.walletButtons}>
               <Pressable
                 style={[styles.walletButton, styles.topUpButton, { flex: 1 }]}
