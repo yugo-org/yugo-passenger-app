@@ -42,6 +42,8 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-secure-store",
+    "expo-font",
+    "expo-web-browser",
     [
       "expo-location",
       {
@@ -71,6 +73,11 @@ const config: ExpoConfig = {
       },
     ],
   ],
+  extra: {
+    eas: {
+      projectId: "efba347e-ed95-427d-9822-f2f47c194a87",
+    },
+  },
   experiments: {
     typedRoutes: true,
     reactCompiler: true,

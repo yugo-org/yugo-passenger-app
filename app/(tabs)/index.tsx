@@ -365,10 +365,10 @@ export default function HomeScreen() {
           <Pressable
             style={styles.quickActionButton}
             accessibilityRole="button"
-            onPress={() => router.push("./trips")}
+            onPress={() => router.push("/tickets" as Href)}
           >
-            <MaterialIcons name="history" size={isSmallScreen ? 24 : 28} color={colors.primary} />
-            <Text style={styles.quickActionLabel}>My Trips</Text>
+            <MaterialIcons name="confirmation-number" size={isSmallScreen ? 24 : 28} color={colors.primary} />
+            <Text style={styles.quickActionLabel}>Travel Ticket</Text>
           </Pressable>
         </View>
 

@@ -16,11 +16,13 @@ import { useWalletBalance } from "@/hooks/queries/use-wallet";
 import * as tickets from "@/lib/api/services/ticket.service";
 import type { Ticket } from "@/lib/api/services/ticket.service";
 
-const AMOUNTS = [200, 500, 1000];
+const AMOUNTS = [100, 500, 1000];
+// Capped at a day on purpose: a ticket is a signed token that can be spent with the phone
+// offline, so the window in which a lost or copied one is worth anything stays short.
 const VALIDITY = [
+  { label: "6 hours", hours: 6 },
+  { label: "12 hours", hours: 12 },
   { label: "1 day", hours: 24 },
-  { label: "3 days", hours: 72 },
-  { label: "7 days", hours: 168 },
 ];
 
 function formatDate(iso: string): string {
@@ -34,7 +36,7 @@ export default function TicketsScreen() {
   const wallet = useWalletBalance();
 
   const [amount, setAmount] = useState(AMOUNTS[0]);
-  const [hours, setHours] = useState(VALIDITY[2].hours);
+  const [hours, setHours] = useState(VALIDITY[VALIDITY.length - 1].hours);
   const [issued, setIssued] = useState<Ticket | null>(null);
 
   const list = useQuery({ queryKey: ["tickets"], queryFn: tickets.listTickets });
