@@ -13,6 +13,7 @@ import { useActiveTrip } from "@/hooks/queries/use-trips";
 import { generateQrToken } from "@/lib/api/services/token.service";
 import { getTrip } from "@/lib/api/services/trip.service";
 import * as tickets from "@/lib/api/services/ticket.service";
+import * as hce from "@/lib/nfc/hce";
 import { getCurrentCoords } from "@/lib/location";
 import { useQuery } from "@tanstack/react-query";
 
@@ -57,6 +58,8 @@ export default function TapScreen() {
   // A QR code is single-use: the server burns its nonce on the first scan. Once that
   // happens the code on screen is dead, so a live countdown next to it is a lie.
   const [consumed, setConsumed] = useState(false);
+  // True once the phone is presenting the token over NFC, so the screen can say "tap or scan".
+  const [nfcLive, setNfcLive] = useState(false);
   const prevTripId = useRef<string | null>(null);
 
   // Single 1s tick drives both the QR countdown and the ride timer.
@@ -117,6 +120,30 @@ export default function TapScreen() {
   const isSmallScreen = width < 480;
   const horizontalPadding = isSmallScreen ? 16 : 24;
   const qrSize = Math.min(220, width - 120);
+
+  // The same token goes out over both channels: shown as a QR and presented over NFC.
+  // Whichever the conductor uses, the server sees one signed, single-use credential.
+  // Declared before the loading guard below: hooks cannot sit after an early return.
+  useEffect(() => {
+    if (!hce.HCE_SUPPORTED) return;
+    const usable = token != null && expiresAt > now && !consumed;
+    if (!usable) {
+      setNfcLive(false);
+      void hce.stopPresenting();
+      return;
+    }
+    let cancelled = false;
+    void hce.presentToken(token).then((live) => {
+      if (!cancelled) setNfcLive(live);
+    });
+    return () => {
+      cancelled = true;
+      void hce.stopPresenting();
+    };
+    // `now` ticks every second; presenting is keyed on the token, not the clock, so it
+    // is deliberately not a dependency — only the transition into expiry matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, consumed, expiresAt]);
 
   const styles = StyleSheet.create({
     container: {
@@ -271,6 +298,16 @@ export default function TapScreen() {
       flexShrink: 1,
       textAlign: "right",
     },
+    nfcHint: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 10,
+    },
+    nfcHintText: {
+      fontSize: 12,
+      color: colors.muted,
+    },
     bottomButtons: {
       gap: 12,
       paddingBottom: 8,
@@ -289,6 +326,8 @@ export default function TapScreen() {
 
   const msLeft = expiresAt - now;
   const expired = token != null && msLeft <= 0;
+
+
 
   return (
     <ScreenContainer containerClassName="bg-background">
@@ -365,6 +404,12 @@ export default function TapScreen() {
                   </View>
                 )}
               </View>
+              {nfcLive && !consumed && (
+                <View style={styles.nfcHint}>
+                  <MaterialIcons name="contactless" size={16} color={colors.primary} />
+                  <Text style={styles.nfcHintText}>Hold your phone to the reader, or show this code</Text>
+                </View>
+              )}
               {offlineTicket ? (
                 <View style={styles.ticketBanner}>
                   <MaterialIcons name="confirmation-number" size={16} color={colors.success} />
