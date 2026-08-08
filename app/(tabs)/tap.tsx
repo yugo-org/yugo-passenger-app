@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useWalletBalance } from "@/hooks/queries/use-wallet";
-import { useActiveTrip, useEndTrip } from "@/hooks/queries/use-trips";
+import { useActiveTrip } from "@/hooks/queries/use-trips";
 import { generateQrToken } from "@/lib/api/services/token.service";
 import { getTrip } from "@/lib/api/services/trip.service";
 import { getCurrentCoords } from "@/lib/location";
@@ -38,7 +38,6 @@ export default function TapScreen() {
   const user = useAuthStore((state) => state.user);
   const wallet = useWalletBalance();
   const { activeTrip, isLoading: tripLoading } = useActiveTrip({ poll: true });
-  const endTrip = useEndTrip();
 
   // Full detail (route + board stop) for the active trip, for a richer on-trip view.
   const tripDetail = useQuery({
@@ -72,31 +71,12 @@ export default function TapScreen() {
     }
   }, [user]);
 
-  // Generate a code when the passenger is not on a trip and has none yet.
+  // Always keep a code available — it's scanned to board AND to get off.
   useEffect(() => {
-    if (user && !activeTrip && !token && !generating) {
+    if (user && !token && !generating) {
       void regenerate();
     }
-  }, [user, activeTrip, token, generating, regenerate]);
-
-  const handleTapOut = async () => {
-    if (!activeTrip) return;
-    const coords = await getCurrentCoords();
-    try {
-      const result = await endTrip.mutateAsync({
-        tripId: activeTrip.tripId,
-        request: { lat: coords?.lat ?? 0, lon: coords?.lon ?? 0, method: "QR" },
-      });
-      const fare = result.discountedFare ?? result.baseFare;
-      showAlert(
-        "Trip Completed",
-        fare != null ? `Fare charged: NPR ${fare.toFixed(2)}` : "Thanks for riding with Yugo!",
-      );
-      setToken(null);
-    } catch (error) {
-      showAlert("Tap out failed", error instanceof Error ? error.message : "Try again.");
-    }
-  };
+  }, [user, token, generating, regenerate]);
 
   const isSmallScreen = width < 480;
   const horizontalPadding = isSmallScreen ? 16 : 24;
@@ -297,9 +277,17 @@ export default function TapScreen() {
                 </View>
               </View>
 
-              <Text style={styles.hint}>
-                Show your QR to the conductor when you alight, or tap out below.
-              </Text>
+              <View style={styles.qrCard}>
+                {token && !expired ? (
+                  <QRCode value={token} size={qrSize * 0.75} backgroundColor="#FFFFFF" color="#000000" />
+                ) : (
+                  <View style={[styles.qrExpired, { height: qrSize * 0.75, width: qrSize * 0.75 }]}>
+                    <MaterialIcons name="timer-off" size={48} color={colors.muted} />
+                    <Text style={styles.hint}>Tap “New code” to refresh</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={styles.hint}>Show this QR to the conductor when you get off.</Text>
             </View>
           ) : (
             <>
@@ -342,16 +330,11 @@ export default function TapScreen() {
           )}
         </View>
 
+        {/* No self tap-out: the conductor scans the passenger's QR to end the trip. */}
         <View style={styles.bottomButtons}>
-          {activeTrip ? (
-            <Button onPress={handleTapOut} variant="success" fullWidth disabled={endTrip.isPending}>
-              {endTrip.isPending ? "Ending trip…" : "Tap Out"}
-            </Button>
-          ) : (
-            <Button onPress={regenerate} fullWidth disabled={generating}>
-              {generating ? "Generating…" : "New Code"}
-            </Button>
-          )}
+          <Button onPress={regenerate} fullWidth disabled={generating}>
+            {generating ? "Generating…" : "New code"}
+          </Button>
         </View>
       </View>
     </ScreenContainer>
