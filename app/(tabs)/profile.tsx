@@ -6,6 +6,7 @@ import {
   Pressable,
   useWindowDimensions,
   ActivityIndicator,
+  Modal,
   } from "react-native";
 import { showAlert } from "@/lib/alert";
 import { useState } from "react";
@@ -15,9 +16,12 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { TextInput } from "@/components/ui/text-input";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useVerificationRequests, latestRequest } from "@/hooks/queries/use-verification";
+import { updateProfile } from "@/lib/api/services/auth.service";
 import type { UserType } from "@/lib/api/types";
 
 function getInitials(fullName: string): string {
@@ -50,7 +54,12 @@ export default function ProfileScreen() {
   const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
+  const setUser = useAuthStore((state) => state.setUser);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [draftEmail, setDraftEmail] = useState("");
+  const [saving, setSaving] = useState(false);
   const { width } = useWindowDimensions();
   const verificationRequests = useVerificationRequests(user?.id);
 
@@ -62,6 +71,36 @@ export default function ProfileScreen() {
   // verification request (if any) is the source of truth for current status.
   const latest = latestRequest(verificationRequests.data);
   const kycStatus = latest?.kycStatus ?? latest?.status ?? user?.kycStatus ?? "NOT_SUBMITTED";
+
+  const openEdit = () => {
+    setDraftName(user?.fullName ?? "");
+    setDraftEmail(user?.email ?? "");
+    setEditing(true);
+  };
+
+  const handleSave = async () => {
+    if (!user) return;
+    const fullName = draftName.trim();
+    const email = draftEmail.trim();
+    if (!fullName) {
+      showAlert("Name required", "Enter the name that should appear on your account.");
+      return;
+    }
+    setSaving(true);
+    try {
+      // Email is optional; send undefined rather than "" so it isn't cleared by accident.
+      const updated = await updateProfile(user.id, { fullName, email: email || undefined });
+      setUser(updated);
+      setEditing(false);
+    } catch (error) {
+      showAlert(
+        "Could not save",
+        error instanceof Error ? error.message : "Something went wrong. Please try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleLogout = () => {
     showAlert("Log out?", "You can log back in with your phone number and password.", [
@@ -153,6 +192,34 @@ export default function ProfileScreen() {
       marginTop: 16,
       marginBottom: 24,
     },
+    editLink: {
+      fontSize: isSmallScreen ? 12 : 13,
+      fontWeight: "700",
+      color: colors.primary,
+      marginTop: 8,
+    },
+    modalOverlay: {
+      flex: 1,
+      backgroundColor: "rgba(0,0,0,0.5)",
+      justifyContent: "flex-end",
+    },
+    modalContent: {
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      padding: horizontalPadding,
+      paddingTop: 24,
+      paddingBottom: 40,
+    },
+    modalTitle: {
+      fontSize: 18,
+      fontWeight: "700",
+      color: colors.foreground,
+      marginBottom: 16,
+    },
+    modalButtons: {
+      gap: 12,
+    },
   });
 
   return (
@@ -170,6 +237,9 @@ export default function ProfileScreen() {
             {user?.fullName ?? "Passenger"}
           </Text>
           <Text style={styles.phone}>{user?.phone ?? ""}</Text>
+          <Pressable onPress={openEdit} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.editLink}>Edit profile</Text>
+          </Pressable>
         </View>
 
         <Card style={styles.infoCard} padding="lg">
@@ -222,6 +292,41 @@ export default function ProfileScreen() {
 
         <Text style={styles.footer}>Yugo v{appVersion}</Text>
       </ScrollView>
+
+      <Modal
+        visible={editing}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditing(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Edit profile</Text>
+            <TextInput
+              label="Full name"
+              placeholder="Your name"
+              value={draftName}
+              onChangeText={setDraftName}
+              icon="person"
+            />
+            <TextInput
+              label="Email"
+              placeholder="you@example.com"
+              value={draftEmail}
+              onChangeText={setDraftEmail}
+              icon="email"
+            />
+            <View style={styles.modalButtons}>
+              <Button onPress={() => void handleSave()} disabled={saving} fullWidth>
+                {saving ? "Saving..." : "Save"}
+              </Button>
+              <Button onPress={() => setEditing(false)} variant="secondary" fullWidth>
+                Cancel
+              </Button>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScreenContainer>
   );
 }
