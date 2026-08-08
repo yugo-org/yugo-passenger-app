@@ -11,6 +11,7 @@ import { useWalletBalance } from "@/hooks/queries/use-wallet";
 import { useActiveTrip } from "@/hooks/queries/use-trips";
 import { generateQrToken } from "@/lib/api/services/token.service";
 import { getTrip } from "@/lib/api/services/trip.service";
+import * as tickets from "@/lib/api/services/ticket.service";
 import { getCurrentCoords } from "@/lib/location";
 import { useQuery } from "@tanstack/react-query";
 
@@ -48,6 +49,8 @@ export default function TapScreen() {
 
   const [token, setToken] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<number>(0);
+  // Set when the shown code is a saved ticket rather than a live one-off code.
+  const [offlineTicket, setOfflineTicket] = useState<tickets.CachedTicket | null>(null);
   const [generating, setGenerating] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -64,8 +67,22 @@ export default function TapScreen() {
       const response = await generateQrToken(user.id);
       setToken(response.token);
       setExpiresAt(Date.now() + TOKEN_TTL_MS);
-    } catch (error) {
-      showAlert("Could not generate code", error instanceof Error ? error.message : "Try again.");
+      setOfflineTicket(null);
+      // Keep the saved ticket's remaining value fresh while we have a connection.
+      void tickets.syncCachedTicket();
+    } catch {
+      // No connection: fall back to the saved ticket, which is signed and needs no server.
+      const cached = await tickets.readCachedTicket();
+      if (cached) {
+        setToken(cached.holdToken);
+        setExpiresAt(Date.parse(cached.expiresAt));
+        setOfflineTicket(cached);
+      } else {
+        showAlert(
+          "No connection",
+          "Buy a travel ticket while you're online — it works without internet.",
+        );
+      }
     } finally {
       setGenerating(false);
     }
@@ -127,6 +144,23 @@ export default function TapScreen() {
       color: colors.muted,
       marginTop: 8,
       textAlign: "center",
+    },
+    ticketBanner: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 16,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.success,
+      backgroundColor: colors.surface,
+    },
+    ticketBannerText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.success,
     },
     walletRow: {
       flexDirection: "row",
@@ -306,21 +340,33 @@ export default function TapScreen() {
                   </View>
                 )}
               </View>
-              {token && !expired && (
-                <Text
-                  style={[
-                    styles.countdown,
-                    { color: msLeft < 60_000 ? colors.warning : colors.muted },
-                  ]}
-                >
-                  Expires in {formatCountdown(msLeft)}
-                </Text>
+              {offlineTicket ? (
+                <View style={styles.ticketBanner}>
+                  <MaterialIcons name="confirmation-number" size={16} color={colors.success} />
+                  <Text style={styles.ticketBannerText}>
+                    Offline ticket · NPR {Number(offlineTicket.remainingAmount).toFixed(2)} left
+                  </Text>
+                </View>
+              ) : (
+                token &&
+                !expired && (
+                  <Text
+                    style={[
+                      styles.countdown,
+                      { color: msLeft < 60_000 ? colors.warning : colors.muted },
+                    ]}
+                  >
+                    Expires in {formatCountdown(msLeft)}
+                  </Text>
+                )
               )}
               <View style={styles.walletRow}>
                 <MaterialIcons name="account-balance-wallet" size={16} color={colors.muted} />
                 <Text style={styles.walletText}>
                   Balance:{" "}
-                  {wallet.data ? `NPR ${Number(wallet.data.balance).toFixed(2)}` : "loading…"}
+                  {wallet.data
+                    ? `NPR ${Number(wallet.data.availableBalance ?? wallet.data.balance).toFixed(2)}`
+                    : "loading…"}
                 </Text>
               </View>
               <View style={styles.fareTypePill}>

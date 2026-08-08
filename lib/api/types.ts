@@ -103,6 +103,10 @@ export interface UpdateProfileRequest {
 export interface WalletBalance {
   balance: number;
   currency: string;
+  /** Value reserved by active tickets. */
+  lockedBalance?: number;
+  /** balance − lockedBalance: what can still be spent or locked. */
+  availableBalance?: number;
 }
 
 export type TransactionType = "TOPUP" | "FARE" | "REFUND" | "ADJUSTMENT";

@@ -289,6 +289,13 @@ export default function WalletScreen() {
               >
                 <Text style={styles.topUpButtonText}>Top Up</Text>
               </Pressable>
+              <Pressable
+                style={[styles.walletButton, styles.sendButton, { flex: 1 }]}
+                onPress={() => router.push("/tickets" as Href)}
+                accessibilityRole="button"
+              >
+                <Text style={styles.sendButtonText}>Travel Ticket</Text>
+              </Pressable>
             </View>
           </View>
         </LinearGradient>
