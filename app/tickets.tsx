@@ -1,5 +1,5 @@
 import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Platform } from "react-native";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -110,13 +110,20 @@ export default function TicketsScreen() {
   const [amount, setAmount] = useState(AMOUNTS[0]);
   const [hours, setHours] = useState(VALIDITY[VALIDITY.length - 1].hours);
   const [issued, setIssued] = useState<Ticket | null>(null);
+  // A ticket opened from the list. Its code lives on this device, not on the server, so
+  // the QR is only available for the ticket this phone is actually carrying.
+  const [opened, setOpened] = useState<Ticket | null>(null);
+  const [openedToken, setOpenedToken] = useState<string | null>(null);
 
   const list = useQuery({ queryKey: ["tickets"], queryFn: tickets.listTickets });
   const active = (list.data ?? []).filter((t) => t.status === "ACTIVE");
   const past = (list.data ?? []).filter((t) => t.status !== "ACTIVE");
 
   const available = wallet.data?.availableBalance ?? wallet.data?.balance ?? 0;
-  const canBuy = available >= amount;
+  // One live ticket at a time, matching the server rule — so the button says why rather
+  // than letting the purchase fail.
+  const hasActive = active.length > 0;
+  const canBuy = available >= amount && !hasActive;
 
   const buy = useMutation({
     mutationFn: () => tickets.createTicket(amount, hours),
@@ -143,6 +150,18 @@ export default function TicketsScreen() {
       void wallet.refetch();
     },
     onError: (e) => showAlert("Could not release", e instanceof Error ? e.message : "Try again."),
+  });
+
+  const openTicket = useCallback(async (t: Ticket) => {
+    setOpened(t);
+    const cached = await tickets.readCachedTicket();
+    setOpenedToken(cached?.holdId === t.holdId ? cached.holdToken : (t.holdToken ?? null));
+  }, []);
+
+  const usage = useQuery({
+    queryKey: ["ticketUsage", opened?.holdId],
+    queryFn: () => tickets.getTicketUsage(opened!.holdId),
+    enabled: Boolean(opened),
   });
 
   /** Releasing is not reversible and may return less than was locked, so spell it out. */
@@ -252,12 +271,65 @@ export default function TicketsScreen() {
           </Card>
         )}
 
+        {/* A ticket opened from the list: its code, what it has paid for, and its state */}
+        {opened && (
+          <Card style={styles.section} padding="lg">
+            <View style={styles.qrWrap}>
+              <Text style={styles.label}>
+                {opened.status === "ACTIVE" ? "Your ticket" : "Finished ticket"}
+              </Text>
+              {openedToken ? (
+                <View style={styles.qrCard}>
+                  <QRCode value={openedToken} size={180} backgroundColor="#FFFFFF" color="#000000" />
+                </View>
+              ) : (
+                <Text style={[styles.muted, { textAlign: "center" }]}>
+                  This ticket's code is held on the phone it was bought with, so it cannot be
+                  shown here.
+                </Text>
+              )}
+              <Text style={styles.amount}>NPR {opened.remainingAmount.toFixed(2)} left</Text>
+              <Text style={styles.muted}>
+                of NPR {opened.lockedAmount.toFixed(2)} · spent NPR {opened.settledAmount.toFixed(2)}
+              </Text>
+              <Text style={styles.muted}>
+                {opened.status === "ACTIVE"
+                  ? `Valid to ${formatDate(opened.expiresAt)}`
+                  : opened.status.toLowerCase()}
+              </Text>
+            </View>
+
+            <View style={{ marginTop: 16 }}>
+              <Text style={styles.label}>Where it was used</Text>
+              {usage.isLoading && <ActivityIndicator color={colors.primary} />}
+              {!usage.isLoading && (usage.data ?? []).length === 0 && (
+                <Text style={styles.muted}>No rides paid from this ticket yet.</Text>
+              )}
+              {(usage.data ?? []).map((u) => (
+                <View key={u.tripId} style={styles.row}>
+                  <Text style={styles.muted}>{new Date(u.startedAt).toLocaleString()}</Text>
+                  <Text style={styles.ticketTitle}>NPR {Number(u.discountedFare ?? 0).toFixed(2)}</Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.actions}>
+              {openedToken && (
+                <Button onPress={() => download({ ...opened, holdToken: openedToken })} variant="secondary">
+                  Save as PDF
+                </Button>
+              )}
+              <Button onPress={() => { setOpened(null); setOpenedToken(null); }}>Close</Button>
+            </View>
+          </Card>
+        )}
+
         {/* Buy */}
         <Card style={styles.section}>
           <Text style={styles.label}>Buy a ticket</Text>
           <Text style={[styles.muted, { marginBottom: 12 }]}>
             Locks money from your wallet so you can ride with no internet. Unused value comes back
-            when it expires or you cancel.
+            when it expires or you release it. You can hold one ticket at a time.
           </Text>
 
           <View style={styles.pillRow}>
@@ -278,7 +350,13 @@ export default function TicketsScreen() {
           <Text style={styles.muted}>Available in wallet: NPR {Number(available).toFixed(2)}</Text>
           <View style={{ marginTop: 12 }}>
             <Button onPress={() => buy.mutate()} fullWidth disabled={!canBuy || buy.isPending}>
-              {buy.isPending ? "Buying…" : canBuy ? `Buy NPR ${amount} ticket` : "Not enough balance"}
+              {buy.isPending
+                ? "Buying…"
+                : hasActive
+                  ? "You already have an active ticket"
+                  : canBuy
+                    ? `Buy NPR ${amount} ticket`
+                    : "Not enough balance"}
             </Button>
           </View>
         </Card>
@@ -296,7 +374,7 @@ export default function TicketsScreen() {
           {active.map((t) => {
             const used = t.lockedAmount > 0 ? t.settledAmount / t.lockedAmount : 0;
             return (
-              <View key={t.holdId}>
+              <Pressable key={t.holdId} onPress={() => void openTicket(t)}>
                 <View style={styles.row}>
                   <View>
                     <Text style={styles.ticketTitle}>NPR {t.remainingAmount.toFixed(2)} left</Text>
@@ -311,7 +389,7 @@ export default function TicketsScreen() {
                 <View style={styles.bar}>
                   <View style={[styles.barFill, { width: `${Math.min(100, used * 100)}%` }]} />
                 </View>
-              </View>
+              </Pressable>
             );
           })}
         </Card>
@@ -321,12 +399,12 @@ export default function TicketsScreen() {
           <Card style={styles.section}>
             <Text style={styles.label}>Finished</Text>
             {past.slice(0, 10).map((t) => (
-              <View key={t.holdId} style={styles.row}>
+              <Pressable key={t.holdId} style={styles.row} onPress={() => void openTicket(t)}>
                 <Text style={styles.muted}>
                   NPR {t.lockedAmount.toFixed(2)} · spent {t.settledAmount.toFixed(2)}
                 </Text>
                 <Text style={styles.muted}>{t.status.toLowerCase()}</Text>
-              </View>
+              </Pressable>
             ))}
           </Card>
         )}

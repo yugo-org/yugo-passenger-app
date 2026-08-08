@@ -64,6 +64,18 @@ export async function getTicket(holdId: string): Promise<Ticket> {
   return data;
 }
 
+/** Rides this ticket paid for — where the locked value went. */
+export async function getTicketUsage(holdId: string) {
+  if (env.useMocks) {
+    await mocks.mockDelay(200);
+    return [] as { tripId: string; discountedFare: number; startedAt: string; completedAt: string | null }[];
+  }
+  const { data } = await apiClient.get<{
+    content: { tripId: string; discountedFare: number; startedAt: string; completedAt: string | null }[];
+  }>(`/api/v1/trips/by-ticket/${holdId}`, { params: { page: 0, size: 50 } });
+  return data?.content ?? [];
+}
+
 export async function cancelTicket(holdId: string): Promise<Ticket> {
   if (env.useMocks) {
     await mocks.mockDelay();
