@@ -35,18 +35,28 @@ export function LowBalanceWarning({ wallet, style }: LowBalanceWarningProps) {
   });
 
   if (!wallet) return null;
-  const available = wallet.availableBalance ?? wallet.balance;
+  const available = Number(wallet.availableBalance ?? wallet.balance);
+  const locked = Number(wallet.lockedBalance ?? 0);
   if (available >= LOW_BALANCE_NPR) return null;
+
+  // Money sitting in a ticket looks identical to no money at all unless we say so —
+  // "top up" is the wrong advice when the rider already has funds, just locked.
+  const lockedIsTheReason = locked > 0;
 
   return (
     <View style={[styles.banner, style]}>
       <MaterialIcons name="warning-amber" size={20} color={colors.warning} />
       <Text style={styles.text}>
-        Low balance: NPR {Number(available).toFixed(2)}. Top up before you board so you are not
-        stranded mid-route.
+        {lockedIsTheReason
+          ? `NPR ${locked.toFixed(2)} is locked in a travel ticket, leaving NPR ${available.toFixed(2)} to spend. Your ticket pays your fare, or release it to free the money.`
+          : `Low balance: NPR ${available.toFixed(2)}. Top up before you board so you are not stranded mid-route.`}
       </Text>
-      <Pressable onPress={() => router.push("/(tabs)/wallet")} hitSlop={8} accessibilityRole="button">
-        <Text style={styles.action}>Top up</Text>
+      <Pressable
+        onPress={() => router.push(lockedIsTheReason ? ("/tickets" as never) : "/(tabs)/wallet")}
+        hitSlop={8}
+        accessibilityRole="button"
+      >
+        <Text style={styles.action}>{lockedIsTheReason ? "Ticket" : "Top up"}</Text>
       </Pressable>
     </View>
   );

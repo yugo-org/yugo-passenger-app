@@ -1,6 +1,6 @@
 import { View, Text, StyleSheet, ActivityIndicator, useWindowDimensions } from "react-native";
 import { showAlert } from "@/lib/alert";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "react-native-qrcode-svg";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ScreenContainer } from "@/components/screen-container";
@@ -54,6 +54,10 @@ export default function TapScreen() {
   const [offlineTicket, setOfflineTicket] = useState<tickets.CachedTicket | null>(null);
   const [generating, setGenerating] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  // A QR code is single-use: the server burns its nonce on the first scan. Once that
+  // happens the code on screen is dead, so a live countdown next to it is a lie.
+  const [consumed, setConsumed] = useState(false);
+  const prevTripId = useRef<string | null>(null);
 
   // Single 1s tick drives both the QR countdown and the ride timer.
   useEffect(() => {
@@ -61,8 +65,22 @@ export default function TapScreen() {
     return () => clearInterval(interval);
   }, []);
 
+  // The conductor's scan is what changes the trip state, so that transition is the only
+  // signal the passenger's phone gets that its code was used.
+  useEffect(() => {
+    const current = activeTrip?.tripId ?? null;
+    const previous = prevTripId.current;
+    if (previous !== current) {
+      // Boarding swaps the whole screen to the on-trip view, so the only transition that
+      // lands back here with a spent code is the conductor scanning them off the bus.
+      if (!current && previous) setConsumed(true);
+      prevTripId.current = current;
+    }
+  }, [activeTrip?.tripId]);
+
   const regenerate = useCallback(async () => {
     if (!user) return;
+    setConsumed(false);
     setGenerating(true);
     try {
       const response = await generateQrToken(user.id);
@@ -332,6 +350,12 @@ export default function TapScreen() {
                   <View style={styles.qrExpired}>
                     <ActivityIndicator color={colors.primary} size="large" />
                   </View>
+                ) : consumed ? (
+                  <View style={styles.qrExpired}>
+                    <MaterialIcons name="check-circle" size={64} color={colors.success} />
+                    <Text style={styles.hint}>Scanned — trip ended</Text>
+                    <Text style={styles.hint}>Each code works once. Tap “New code” for another.</Text>
+                  </View>
                 ) : token && !expired ? (
                   <QRCode value={token} size={qrSize} backgroundColor="#FFFFFF" color="#000000" />
                 ) : (
@@ -350,7 +374,8 @@ export default function TapScreen() {
                 </View>
               ) : (
                 token &&
-                !expired && (
+                !expired &&
+                !consumed && (
                   <Text
                     style={[
                       styles.countdown,

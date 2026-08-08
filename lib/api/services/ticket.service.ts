@@ -19,6 +19,8 @@ export interface Ticket {
   settledAmount: number;
   /** ACTIVE | SETTLED | EXPIRED | CANCELLED | OWED */
   status: string;
+  /** What went back to the wallet when the ticket ended; only the unspent part. */
+  releasedAmount?: number | null;
   expiresAt: string;
   createdAt: string;
   /** Signed QR payload — only returned when the ticket is created. */

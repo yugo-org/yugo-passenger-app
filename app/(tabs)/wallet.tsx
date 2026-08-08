@@ -107,6 +107,12 @@ export default function WalletScreen() {
       color: colors.background,
       marginBottom: 20,
     },
+    walletSubBalance: {
+      fontSize: 12,
+      color: "rgba(255,255,255,0.85)",
+      marginTop: 4,
+      marginBottom: 4,
+    },
     balanceRetry: {
       color: colors.background,
       fontWeight: "700",
@@ -291,9 +297,22 @@ export default function WalletScreen() {
                 <Text style={styles.balanceRetry}>Balance unavailable · Retry</Text>
               </Pressable>
             ) : (
-              <Text style={styles.walletBalance}>
-                NPR {Number(balanceQuery.data?.balance ?? 0).toFixed(2)}
-              </Text>
+              <>
+                <Text style={styles.walletBalance}>
+                  NPR {Number(balanceQuery.data?.balance ?? 0).toFixed(2)}
+                </Text>
+                {/*
+                  The headline is the whole balance, but a ticket locks part of it. Showing
+                  only the total makes "not enough balance" look like a bug when the money
+                  is visibly there.
+                */}
+                {Number(balanceQuery.data?.lockedBalance ?? 0) > 0 && (
+                  <Text style={styles.walletSubBalance}>
+                    NPR {Number(balanceQuery.data?.availableBalance ?? 0).toFixed(2)} to spend ·
+                    NPR {Number(balanceQuery.data?.lockedBalance ?? 0).toFixed(2)} locked in a ticket
+                  </Text>
+                )}
+              </>
             )}
             <View style={styles.walletButtons}>
               <Pressable

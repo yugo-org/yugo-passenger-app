@@ -1,10 +1,11 @@
-import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Platform } from "react-native";
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { MaterialIcons } from "@expo/vector-icons";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
+import QRCodeGen from "qrcode";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ScreenContainer } from "@/components/screen-container";
 import { Card } from "@/components/ui/card";
@@ -13,6 +14,7 @@ import { ErrorState } from "@/components/error-state";
 import { useColors } from "@/hooks/use-colors";
 import { showAlert } from "@/lib/alert";
 import { useWalletBalance } from "@/hooks/queries/use-wallet";
+import { useAuthStore } from "@/lib/stores/auth-store";
 import * as tickets from "@/lib/api/services/ticket.service";
 import type { Ticket } from "@/lib/api/services/ticket.service";
 
@@ -25,6 +27,75 @@ const VALIDITY = [
   { label: "1 day", hours: 24 },
 ];
 
+/** The printable ticket. Deliberately one page: a header, the code, and the terms. */
+function ticketHtml(t: Ticket, qrDataUri: string, passenger: string | null): string {
+  const issued = new Date(t.createdAt);
+  const expires = new Date(t.expiresAt);
+  const fmt = (d: Date) =>
+    d.toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  return `<!doctype html>
+<html><head><meta charset="utf-8" />
+<style>
+  @page { size: A5; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Helvetica, sans-serif; color: #1a1523; }
+  .ticket { width: 100%; max-width: 520px; margin: 0 auto; }
+  .head { background: #6D28D9; color: #fff; padding: 24px 28px; }
+  .brand { font-size: 20px; font-weight: 800; letter-spacing: -0.3px; }
+  .kind { font-size: 11px; text-transform: uppercase; letter-spacing: 2px; opacity: .85; margin-top: 2px; }
+  .amount { font-size: 40px; font-weight: 800; margin-top: 18px; line-height: 1; }
+  .amount small { font-size: 15px; font-weight: 600; opacity: .85; }
+  .body { padding: 24px 28px; }
+  .qr { text-align: center; padding: 8px 0 16px; }
+  .qr img { width: 240px; height: 240px; }
+  .qr p { margin: 10px 0 0; font-size: 13px; font-weight: 600; }
+  .rows { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .rows td { padding: 9px 0; border-bottom: 1px solid #ece9f2; font-size: 13px; }
+  .rows td:last-child { text-align: right; font-weight: 600; }
+  .rows tr:last-child td { border-bottom: 0; }
+  .key { color: #6b6478; }
+  .ref { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 10px; color: #8b8397; word-break: break-all; }
+  .terms { margin-top: 18px; padding: 14px 16px; background: #f7f5fb; border-radius: 10px; font-size: 11px; line-height: 1.6; color: #4a4458; }
+  .terms b { color: #1a1523; }
+  .foot { padding: 0 28px 24px; font-size: 10px; color: #8b8397; }
+</style></head>
+<body><div class="ticket">
+  <div class="head">
+    <div class="brand">Yugo</div>
+    <div class="kind">Travel Ticket</div>
+    <div class="amount">NPR ${t.lockedAmount.toFixed(2)} <small>locked</small></div>
+  </div>
+
+  <div class="body">
+    <div class="qr">
+      <img src="${qrDataUri}" alt="Ticket code" />
+      <p>Show this code to the conductor</p>
+    </div>
+
+    <table class="rows">
+      ${passenger ? `<tr><td class="key">Passenger</td><td>${passenger}</td></tr>` : ""}
+      <tr><td class="key">Issued</td><td>${fmt(issued)}</td></tr>
+      <tr><td class="key">Valid until</td><td>${fmt(expires)}</td></tr>
+      <tr><td class="key">Value remaining when printed</td><td>NPR ${t.remainingAmount.toFixed(2)}</td></tr>
+      <tr><td class="key">Ticket reference</td><td class="ref">${t.holdId}</td></tr>
+    </table>
+
+    <div class="terms">
+      <b>How this ticket works.</b> The amount above is held from your Yugo wallet and can only
+      be spent on fares. Each fare is taken from the ticket until it runs out. Anything unspent
+      returns to your wallet when the ticket expires or you release it.<br />
+      <b>Keep it to yourself.</b> This code is what pays your fare, so anyone holding it can
+      travel on your balance until it expires.<br />
+      <b>Offline.</b> The code works without an internet connection. Rides taken offline are
+      settled once either device is back online.
+    </div>
+  </div>
+
+  <div class="foot">yugoo.online · support@yugoo.online</div>
+</div></body></html>`;
+}
+
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
 }
@@ -34,6 +105,7 @@ export default function TicketsScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const wallet = useWalletBalance();
+  const user = useAuthStore((state) => state.user);
 
   const [amount, setAmount] = useState(AMOUNTS[0]);
   const [hours, setHours] = useState(VALIDITY[VALIDITY.length - 1].hours);
@@ -58,13 +130,35 @@ export default function TicketsScreen() {
 
   const cancel = useMutation({
     mutationFn: (holdId: string) => tickets.cancelTicket(holdId),
-    onSuccess: () => {
-      showAlert("Ticket cancelled", "Unused value is back in your wallet.");
+    onSuccess: (result) => {
+      const released = Number(result?.releasedAmount ?? result?.remainingAmount ?? 0);
+      const spent = Number(result?.settledAmount ?? 0);
+      showAlert(
+        "Ticket released",
+        spent > 0
+          ? `NPR ${released.toFixed(2)} is back in your wallet. NPR ${spent.toFixed(2)} was already spent on fares and cannot be returned.`
+          : `NPR ${released.toFixed(2)} is back in your wallet.`,
+      );
       void queryClient.invalidateQueries({ queryKey: ["tickets"] });
       void wallet.refetch();
     },
-    onError: (e) => showAlert("Could not cancel", e instanceof Error ? e.message : "Try again."),
+    onError: (e) => showAlert("Could not release", e instanceof Error ? e.message : "Try again."),
   });
+
+  /** Releasing is not reversible and may return less than was locked, so spell it out. */
+  const confirmRelease = (t: Ticket) => {
+    const spent = t.settledAmount;
+    showAlert(
+      "Release this ticket?",
+      spent > 0
+        ? `NPR ${t.remainingAmount.toFixed(2)} of NPR ${t.lockedAmount.toFixed(2)} comes back to your wallet. NPR ${spent.toFixed(2)} has already paid for rides and stays spent. The code stops working straight away.`
+        : `NPR ${t.remainingAmount.toFixed(2)} comes back to your wallet and the code stops working straight away.`,
+      [
+        { text: "Keep ticket", style: "cancel" },
+        { text: "Release", style: "destructive", onPress: () => cancel.mutate(t.holdId) },
+      ],
+    );
+  };
 
   /** Save the ticket as a PDF so it survives a dead battery or a reinstall. */
   const download = async (t: Ticket) => {
@@ -72,17 +166,29 @@ export default function TicketsScreen() {
       showAlert("Nothing to save", "This ticket's code is only available when it is issued.");
       return;
     }
-    const qr = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&data=${encodeURIComponent(t.holdToken)}`;
-    const html = `
-      <html><body style="font-family:-apple-system,Helvetica,sans-serif;padding:40px;text-align:center">
-        <h2 style="margin:0 0 4px">Yugo travel ticket</h2>
-        <p style="color:#666;margin:0 0 24px">Show this code to the conductor</p>
-        <img src="${qr}" width="320" height="320" />
-        <h1 style="margin:24px 0 4px">NPR ${t.lockedAmount.toFixed(2)}</h1>
-        <p style="color:#666;margin:0">Valid until ${new Date(t.expiresAt).toLocaleString()}</p>
-        <p style="color:#999;font-size:12px;margin-top:32px">Ticket ${t.holdId}</p>
-      </body></html>`;
+    let qrDataUri: string;
     try {
+      // Rendered on the device. The token is a bearer credential that spends wallet
+      // money, so it must not be handed to a third-party QR service to draw.
+      qrDataUri = await QRCodeGen.toDataURL(t.holdToken, {
+        width: 640,
+        margin: 1,
+        errorCorrectionLevel: "M",
+      });
+    } catch {
+      showAlert("Could not save", "The ticket code could not be rendered.");
+      return;
+    }
+
+    const html = ticketHtml(t, qrDataUri, user?.fullName ?? null);
+
+    try {
+      if (Platform.OS === "web") {
+        // printToFileAsync is unavailable on web, and the default print path would put the
+        // whole app screen on the page. Print just the ticket in its own frame.
+        await Print.printAsync({ html });
+        return;
+      }
       const { uri } = await Print.printToFileAsync({ html });
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri);
     } catch {
@@ -198,8 +304,8 @@ export default function TicketsScreen() {
                       of NPR {t.lockedAmount.toFixed(2)} · to {formatDate(t.expiresAt)}
                     </Text>
                   </View>
-                  <Pressable onPress={() => cancel.mutate(t.holdId)} disabled={cancel.isPending}>
-                    <Text style={{ color: colors.error, fontWeight: "600", fontSize: 13 }}>Cancel</Text>
+                  <Pressable onPress={() => confirmRelease(t)} disabled={cancel.isPending}>
+                    <Text style={{ color: colors.error, fontWeight: "600", fontSize: 13 }}>Release</Text>
                   </Pressable>
                 </View>
                 <View style={styles.bar}>
