@@ -41,6 +41,8 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-router",
+    // Card emulation: NFC permission, HCE service declaration, and the AID list.
+    "./plugins/with-hce",
     "expo-secure-store",
     "expo-font",
     "expo-web-browser",
