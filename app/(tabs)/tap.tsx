@@ -10,7 +10,9 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 import { useWalletBalance } from "@/hooks/queries/use-wallet";
 import { useActiveTrip, useEndTrip } from "@/hooks/queries/use-trips";
 import { generateQrToken } from "@/lib/api/services/token.service";
+import { getTrip } from "@/lib/api/services/trip.service";
 import { getCurrentCoords } from "@/lib/location";
+import { useQuery } from "@tanstack/react-query";
 
 /** Backend QR tokens are valid ~5 minutes. */
 const TOKEN_TTL_MS = 5 * 60_000;
@@ -37,6 +39,13 @@ export default function TapScreen() {
   const wallet = useWalletBalance();
   const { activeTrip, isLoading: tripLoading } = useActiveTrip({ poll: true });
   const endTrip = useEndTrip();
+
+  // Full detail (route + board stop) for the active trip, for a richer on-trip view.
+  const tripDetail = useQuery({
+    queryKey: ["activeTripDetail", activeTrip?.tripId],
+    queryFn: () => getTrip(activeTrip!.tripId),
+    enabled: Boolean(activeTrip?.tripId),
+  });
 
   const [token, setToken] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<number>(0);
@@ -164,6 +173,7 @@ export default function TapScreen() {
     ridingContent: {
       alignItems: "center",
       gap: 12,
+      alignSelf: "stretch",
     },
     ridingTitle: {
       fontSize: 22,
@@ -175,6 +185,58 @@ export default function TapScreen() {
       fontWeight: "700",
       color: colors.success,
       fontVariant: ["tabular-nums"],
+    },
+    statusBadge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 4,
+      borderRadius: 999,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.success,
+    },
+    statusDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 4,
+      backgroundColor: colors.success,
+    },
+    statusBadgeText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.success,
+      letterSpacing: 0.5,
+    },
+    tripCard: {
+      alignSelf: "stretch",
+      marginTop: 8,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      paddingHorizontal: 16,
+    },
+    tripRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 12,
+      paddingVertical: 12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    tripLabel: {
+      fontSize: 13,
+      color: colors.muted,
+    },
+    tripValue: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.foreground,
+      flexShrink: 1,
+      textAlign: "right",
     },
     bottomButtons: {
       gap: 12,
@@ -201,9 +263,40 @@ export default function TapScreen() {
         <View style={styles.centerContent}>
           {activeTrip ? (
             <View style={styles.ridingContent}>
-              <MaterialIcons name="directions-bus" size={72} color={colors.success} />
+              <View style={styles.statusBadge}>
+                <View style={styles.statusDot} />
+                <Text style={styles.statusBadgeText}>IN PROGRESS</Text>
+              </View>
+              <MaterialIcons name="directions-bus" size={64} color={colors.success} />
               <Text style={styles.ridingTitle}>On a trip</Text>
               <Text style={styles.timerText}>{formatElapsed(activeTrip.startedAt, now)}</Text>
+
+              <View style={styles.tripCard}>
+                <View style={styles.tripRow}>
+                  <Text style={styles.tripLabel}>Route</Text>
+                  <Text style={styles.tripValue} numberOfLines={1}>
+                    {tripDetail.data
+                      ? `${tripDetail.data.routeCode ?? ""} ${tripDetail.data.routeName ?? ""}`.trim() || "—"
+                      : "…"}
+                  </Text>
+                </View>
+                <View style={styles.tripRow}>
+                  <Text style={styles.tripLabel}>Boarded</Text>
+                  <Text style={styles.tripValue} numberOfLines={1}>
+                    {tripDetail.data?.startStop?.name ?? "—"}
+                    {"  ·  "}
+                    {new Date(activeTrip.startedAt).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </Text>
+                </View>
+                <View style={styles.tripRow}>
+                  <Text style={styles.tripLabel}>Fare</Text>
+                  <Text style={styles.tripValue}>Charged on tap-out (by distance)</Text>
+                </View>
+              </View>
+
               <Text style={styles.hint}>
                 Show your QR to the conductor when you alight, or tap out below.
               </Text>
