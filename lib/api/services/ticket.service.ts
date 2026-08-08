@@ -1,4 +1,6 @@
+import { env } from "@/config/env";
 import { apiClient } from "@/lib/api/client";
+import * as mocks from "@/lib/api/mocks";
 import * as storage from "@/lib/storage/secure-storage";
 
 /**
@@ -29,7 +31,13 @@ export interface CachedTicket extends Ticket {
 }
 
 export async function createTicket(amount: number, validityHours: number): Promise<Ticket> {
-  const { data } = await apiClient.post<Ticket>(BASE, { amount, validityHours });
+  let data: Ticket;
+  if (env.useMocks) {
+    await mocks.mockDelay();
+    data = mocks.mockTicket(amount, validityHours);
+  } else {
+    ({ data } = await apiClient.post<Ticket>(BASE, { amount, validityHours }));
+  }
   if (data.holdToken) {
     await cacheTicket({ ...data, holdToken: data.holdToken });
   }
@@ -37,16 +45,29 @@ export async function createTicket(amount: number, validityHours: number): Promi
 }
 
 export async function listTickets(): Promise<Ticket[]> {
+  if (env.useMocks) {
+    await mocks.mockDelay();
+    return mocks.mockTickets;
+  }
   const { data } = await apiClient.get<Ticket[]>(BASE);
   return data ?? [];
 }
 
 export async function getTicket(holdId: string): Promise<Ticket> {
+  if (env.useMocks) {
+    await mocks.mockDelay(200);
+    return mocks.mockTickets.find((t) => t.holdId === holdId) ?? mocks.mockTickets[0];
+  }
   const { data } = await apiClient.get<Ticket>(`${BASE}/${holdId}`);
   return data;
 }
 
 export async function cancelTicket(holdId: string): Promise<Ticket> {
+  if (env.useMocks) {
+    await mocks.mockDelay();
+    await clearCachedTicket();
+    return { ...mocks.mockTickets[0], holdId, status: "CANCELLED", remainingAmount: 0 };
+  }
   const { data } = await apiClient.post<Ticket>(`${BASE}/${holdId}/cancel`, {});
   const cached = await readCachedTicket();
   if (cached?.holdId === holdId) await clearCachedTicket();

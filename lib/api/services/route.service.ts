@@ -22,6 +22,10 @@ export async function getRoutes(params?: PageParams): Promise<Page<RouteSummary>
 }
 
 export async function getRoute(routeId: string): Promise<RouteDetail> {
+  if (env.useMocks) {
+    await mocks.mockDelay();
+    return mocks.mockRouteDetail(routeId);
+  }
   const { data } = await apiClient.get<RouteDetail>(`/api/v1/routes/${routeId}`);
   return data;
 }
@@ -53,6 +57,10 @@ export interface NearbyRoute {
 
 /** Active routes whose path passes closest to a coordinate, nearest first. */
 export async function getNearbyRoutes(lat: number, lon: number, limit = 5): Promise<NearbyRoute[]> {
+  if (env.useMocks) {
+    await mocks.mockDelay();
+    return mocks.mockNearbyRoutes.slice(0, limit);
+  }
   const { data } = await apiClient.get<NearbyRoute[]>("/api/v1/routes/nearby", {
     params: { lat, lon, limit },
   });
@@ -80,6 +88,10 @@ export async function calculateFare(
   toStopId: string,
   userType: UserType,
 ): Promise<FareCalculation> {
+  if (env.useMocks) {
+    await mocks.mockDelay();
+    return mocks.mockFareCalculation;
+  }
   const { data } = await apiClient.get<FareCalculation>("/api/v1/fares/calculate", {
     params: { routeId, fromStopId, toStopId, userType },
   });

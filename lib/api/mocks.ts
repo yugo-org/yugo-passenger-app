@@ -1,8 +1,12 @@
 import type {
   AuthResponse,
   BusPosition,
+  DocumentUploadResponse,
+  FareCalculation,
+  FleetPosition,
   Journey,
   Page,
+  RouteDetail,
   RouteStop,
   RouteSummary,
   Stop,
@@ -11,8 +15,13 @@ import type {
   TripDetailResponse,
   TripResponse,
   UserResponse,
+  VerificationRequestDto,
   WalletBalance,
 } from "./types";
+// Type-only imports — these live next to their service, and erasing them at
+// build time keeps mocks.ts out of a runtime import cycle with the services.
+import type { NearbyRoute } from "./services/route.service";
+import type { Ticket } from "./services/ticket.service";
 
 /**
  * Local mock data used when EXPO_PUBLIC_USE_MOCKS=true.
@@ -257,4 +266,90 @@ export const mockJourneys: Journey[] = [
 export const mockBusPositions: BusPosition[] = [
   { busId: "BUS-23-01", lat: 27.7052, lon: 85.334, observedAt: new Date().toISOString() },
   { busId: "BUS-23-02", lat: 27.712, lon: 85.32, observedAt: new Date().toISOString() },
+];
+
+export const mockFleetPositions: FleetPosition[] = mockBusPositions.map((bus, index) => ({
+  busId: bus.busId,
+  routeId: index === 0 ? "route-1" : "route-2",
+  assignedAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
+  lat: bus.lat,
+  lon: bus.lon,
+  lastSeen: bus.observedAt,
+  online: true,
+}));
+
+export const mockRouteDetails: Record<string, RouteDetail> = {
+  "route-1": {
+    routeId: "route-1",
+    code: "R23",
+    name: "Airport – Thamel",
+    baseFare: 20,
+    fareMode: "DISTANCE",
+    flatFare: null,
+    farePerKm: 2.5,
+    path: null,
+    isActive: true,
+    stopCount: 12,
+  },
+  "route-2": {
+    routeId: "route-2",
+    code: "R7",
+    name: "Patan – Bhaktapur",
+    baseFare: 30,
+    fareMode: "FLAT",
+    flatFare: 30,
+    farePerKm: null,
+    path: null,
+    isActive: true,
+    stopCount: 18,
+  },
+};
+
+export function mockRouteDetail(routeId: string): RouteDetail {
+  return mockRouteDetails[routeId] ?? { ...mockRouteDetails["route-1"], routeId };
+}
+
+export const mockNearbyRoutes: NearbyRoute[] = mockRoutes.map((route, index) => ({
+  routeId: route.routeId,
+  code: route.code,
+  name: route.name,
+  distanceMeters: 120 + index * 340,
+}));
+
+export const mockFareCalculation: FareCalculation = {
+  baseFare: 25,
+  finalFare: 13.75,
+  discountAmount: 11.25,
+  currency: "NPR",
+};
+
+export function mockTicket(amount: number, validityHours: number): Ticket {
+  return {
+    holdId: `hold-mock-${amount}`,
+    lockedAmount: amount,
+    remainingAmount: amount,
+    settledAmount: 0,
+    status: "ACTIVE",
+    expiresAt: new Date(Date.now() + validityHours * 3600_000).toISOString(),
+    createdAt: new Date().toISOString(),
+    holdToken: `mock-hold-token-${amount}`,
+  };
+}
+
+export const mockTickets: Ticket[] = [mockTicket(500, 168)];
+
+export const mockDocumentUpload: DocumentUploadResponse = {
+  documentId: "doc-mock-1",
+  message: "Uploaded (mock)",
+};
+
+export const mockVerificationRequests: VerificationRequestDto[] = [
+  {
+    requestId: "req-mock-1",
+    requestType: "STUDENT_DISCOUNT",
+    kycStatus: "APPROVED",
+    status: "APPROVED",
+    documents: [],
+    createdAt: "2026-06-01T08:00:00Z",
+  },
 ];

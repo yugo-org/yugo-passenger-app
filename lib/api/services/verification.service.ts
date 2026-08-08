@@ -1,5 +1,7 @@
 import { Platform } from "react-native";
+import { env } from "@/config/env";
 import { apiClient } from "@/lib/api/client";
+import * as mocks from "@/lib/api/mocks";
 import type {
   DocumentType,
   DocumentUploadResponse,
@@ -18,6 +20,10 @@ export async function uploadDocument(
   imageUri: string,
   purpose: string,
 ): Promise<DocumentUploadResponse> {
+  if (env.useMocks) {
+    await mocks.mockDelay();
+    return mocks.mockDocumentUpload;
+  }
   // userId is NOT sent — the gateway injects the authenticated X-User-Id header.
   const form = new FormData();
   form.append("documentType", documentType);
@@ -41,6 +47,16 @@ export async function uploadDocument(
 export async function submitVerification(
   submission: VerificationSubmission,
 ): Promise<VerificationRequestDto> {
+  if (env.useMocks) {
+    await mocks.mockDelay();
+    return {
+      ...mocks.mockVerificationRequests[0],
+      requestType: submission.requestType,
+      kycStatus: "PENDING",
+      status: "PENDING",
+      createdAt: new Date().toISOString(),
+    };
+  }
   const { data } = await apiClient.post<VerificationRequestDto>("/api/v1/verification/request", {
     kycStatus: "PENDING",
     ...submission,
@@ -50,6 +66,10 @@ export async function submitVerification(
 
 /** A user's verification requests (latest first, if the backend sorts). */
 export async function getVerificationRequests(userId: string): Promise<VerificationRequestDto[]> {
+  if (env.useMocks) {
+    await mocks.mockDelay(200);
+    return mocks.mockVerificationRequests;
+  }
   const { data } = await apiClient.get<VerificationRequestDto[]>(`/api/v1/verification/user/${userId}`);
   return data ?? [];
 }
