@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ScreenContainer } from "@/components/screen-container";
 import { LiveBusesMap } from "@/components/live-buses-map";
+import { ErrorState } from "@/components/error-state";
 import { useColors } from "@/hooks/use-colors";
 import { useRoutes, useRouteDetail } from "@/hooks/queries/use-routes";
 import { useRouteBusPositions, useAllBusPositions } from "@/hooks/queries/use-tracking";
@@ -16,7 +17,12 @@ const ALL = "ALL";
 export default function LiveBusesScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { data: routesPage, isLoading: routesLoading } = useRoutes({ size: 100 });
+  const {
+    data: routesPage,
+    isLoading: routesLoading,
+    isError: routesError,
+    refetch: refetchRoutes,
+  } = useRoutes({ size: 100 });
   const routes = routesPage?.content ?? [];
 
   // selection: ALL sentinel = fleet-wide view, otherwise a routeId
@@ -93,6 +99,8 @@ export default function LiveBusesScreen() {
 
         {routesLoading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+        ) : routesError ? (
+          <ErrorState message="Could not load routes." onRetry={() => void refetchRoutes()} />
         ) : (
           <>
             <ScrollView

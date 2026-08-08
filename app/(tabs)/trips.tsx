@@ -11,6 +11,7 @@ import {
 import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
 import { TripRow } from "@/components/trip-row";
+import { ErrorState } from "@/components/error-state";
 import { useColors } from "@/hooks/use-colors";
 import { useTrips } from "@/hooks/queries/use-trips";
 import type { TripResponse, TripStatus } from "@/lib/api/types";
@@ -41,7 +42,7 @@ export default function TripsScreen() {
   const [trips, setTrips] = useState<TripResponse[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
-  const { data, isLoading, isFetching, refetch } = useTrips({
+  const { data, isLoading, isError, isFetching, refetch } = useTrips({
     page,
     size: PAGE_SIZE,
     status: FILTER_STATUS[filterType],
@@ -235,6 +236,8 @@ export default function TripsScreen() {
           <View style={styles.loadingState}>
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
+        ) : isError && trips.length === 0 ? (
+          <ErrorState message="Could not load your trips." onRetry={() => void refetch()} />
         ) : trips.length > 0 ? (
           <>
             <View style={styles.listCard}>

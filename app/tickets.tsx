@@ -9,6 +9,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ScreenContainer } from "@/components/screen-container";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/error-state";
 import { useColors } from "@/hooks/use-colors";
 import { showAlert } from "@/lib/alert";
 import { useWalletBalance } from "@/hooks/queries/use-wallet";
@@ -178,7 +179,10 @@ export default function TicketsScreen() {
         <Card style={styles.section}>
           <Text style={styles.label}>Active</Text>
           {list.isLoading && <ActivityIndicator color={colors.primary} />}
-          {!list.isLoading && active.length === 0 && (
+          {list.isError && !list.isLoading && (
+            <ErrorState message="Could not load your tickets." onRetry={() => void list.refetch()} />
+          )}
+          {!list.isLoading && !list.isError && active.length === 0 && (
             <Text style={styles.muted}>No active ticket. Buy one above to ride offline.</Text>
           )}
           {active.map((t) => {

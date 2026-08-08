@@ -5,6 +5,7 @@ import QRCode from "react-native-qrcode-svg";
 import { MaterialIcons } from "@expo/vector-icons";
 import { ScreenContainer } from "@/components/screen-container";
 import { Button } from "@/components/ui/button";
+import { LowBalanceWarning } from "@/components/low-balance-warning";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useWalletBalance } from "@/hooks/queries/use-wallet";
@@ -378,6 +379,7 @@ export default function TapScreen() {
 
         {/* No self tap-out: the conductor scans the passenger's QR to end the trip. */}
         <View style={styles.bottomButtons}>
+          <LowBalanceWarning wallet={wallet.data} />
           <Button onPress={regenerate} fullWidth disabled={generating}>
             {generating ? "Generating…" : "New code"}
           </Button>

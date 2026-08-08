@@ -11,6 +11,8 @@ import {
 import { useRouter, type Href } from "expo-router";
 import { ScreenContainer } from "@/components/screen-container";
 import { TripRow } from "@/components/trip-row";
+import { ErrorState } from "@/components/error-state";
+import { LowBalanceWarning } from "@/components/low-balance-warning";
 import { useColors } from "@/hooks/use-colors";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { useWalletBalance } from "@/hooks/queries/use-wallet";
@@ -243,6 +245,17 @@ export default function HomeScreen() {
       color: colors.muted,
       textAlign: "center",
     },
+    walletRetry: {
+      color: colors.background,
+      fontWeight: "700",
+      fontSize: isSmallScreen ? 11 : 12,
+      textDecorationLine: "underline",
+      marginBottom: 12,
+    },
+    lowBalance: {
+      marginHorizontal: horizontalPadding,
+      marginBottom: 20,
+    },
   });
 
   return (
@@ -296,6 +309,11 @@ export default function HomeScreen() {
             <Text style={styles.walletBalance}>
               {walletQuery.data ? `NPR ${Number(walletQuery.data.balance).toFixed(2)}` : "—"}
             </Text>
+            {walletQuery.isError && (
+              <Pressable onPress={() => void walletQuery.refetch()} hitSlop={8} accessibilityRole="button">
+                <Text style={styles.walletRetry}>Balance unavailable · Retry</Text>
+              </Pressable>
+            )}
             <View style={styles.walletButtons}>
               <Pressable
                 style={styles.topUpButton}
@@ -315,6 +333,8 @@ export default function HomeScreen() {
             </View>
           </View>
         </LinearGradient>
+
+        <LowBalanceWarning wallet={walletQuery.data} style={styles.lowBalance} />
 
         {/* Quick Actions */}
         <View style={styles.quickActionsGrid}>
@@ -366,6 +386,8 @@ export default function HomeScreen() {
             <View style={styles.emptyState}>
               <ActivityIndicator color={colors.primary} />
             </View>
+          ) : tripsQuery.isError ? (
+            <ErrorState message="Could not load your trips." onRetry={() => void tripsQuery.refetch()} />
           ) : recentTrips.length === 0 ? (
             <View style={styles.emptyState}>
               <MaterialIcons name="directions-bus" size={40} color={colors.muted} />

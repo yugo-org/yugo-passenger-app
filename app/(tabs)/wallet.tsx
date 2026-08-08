@@ -16,6 +16,7 @@ import { AppHeader } from "@/components/app-header";
 import { ScreenContainer } from "@/components/screen-container";
 import { Button } from "@/components/ui/button";
 import { TransactionRow } from "@/components/transaction-row";
+import { ErrorState } from "@/components/error-state";
 import { useColors } from "@/hooks/use-colors";
 import { useWalletBalance, useTransactions, useTopUp } from "@/hooks/queries/use-wallet";
 import { TOP_UP_AMOUNTS } from "@/constants/const";
@@ -104,6 +105,14 @@ export default function WalletScreen() {
       fontSize: 32,
       fontWeight: "700",
       color: colors.background,
+      marginBottom: 20,
+    },
+    balanceRetry: {
+      color: colors.background,
+      fontWeight: "700",
+      fontSize: 12,
+      textDecorationLine: "underline",
+      marginTop: -12,
       marginBottom: 20,
     },
     walletButtons: {
@@ -276,6 +285,11 @@ export default function WalletScreen() {
           <View style={styles.walletCardContent}>
             {balanceQuery.isLoading ? (
               <Text style={styles.walletBalance}>NPR --.--</Text>
+            ) : balanceQuery.isError ? (
+              <Pressable onPress={() => void balanceQuery.refetch()} accessibilityRole="button">
+                <Text style={styles.walletBalance}>NPR --.--</Text>
+                <Text style={styles.balanceRetry}>Balance unavailable · Retry</Text>
+              </Pressable>
             ) : (
               <Text style={styles.walletBalance}>
                 NPR {Number(balanceQuery.data?.balance ?? 0).toFixed(2)}
@@ -330,6 +344,11 @@ export default function WalletScreen() {
           <View style={styles.emptyState}>
             <ActivityIndicator color={colors.primary} />
           </View>
+        ) : transactionsQuery.isError ? (
+          <ErrorState
+            message="Could not load your transactions."
+            onRetry={() => void transactionsQuery.refetch()}
+          />
         ) : filteredTransactions.length === 0 ? (
           <View style={styles.emptyState}>
             <MaterialIcons name="receipt-long" size={48} color={colors.muted} />
