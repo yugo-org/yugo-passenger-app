@@ -21,6 +21,8 @@ const STATUS_META: Record<string, { label: string; icon: keyof typeof MaterialIc
   CANCELLED: { label: "Cancelled", icon: "cancel", tone: "error" },
 };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString(undefined, {
@@ -46,14 +48,20 @@ export default function TransactionDetailScreen() {
   const settled = meta?.tone !== "error";
   const amountColor = !settled ? colors.muted : credit ? colors.success : colors.error;
 
+  // Internal ids (wallet id, trip id used as reference) mean nothing to a rider —
+  // only show a reference the passenger could actually quote to support.
+  const reference =
+    transaction?.referenceId && !UUID_RE.test(transaction.referenceId)
+      ? transaction.referenceId
+      : null;
+
   const rows: { label: string; value: string }[] = transaction
     ? [
         { label: "Type", value: TYPE_LABELS[transaction.type] ?? transaction.type },
-        { label: "Reference", value: transaction.referenceId ?? "—" },
-        { label: "Wallet", value: transaction.walletId.slice(0, 8) },
+        ...(reference ? [{ label: "Reference", value: reference }] : []),
         { label: "Created", value: formatDateTime(transaction.createdAt) },
         { label: "Updated", value: formatDateTime(transaction.updatedAt) },
-        ...(transaction.externalId ? [{ label: "External ID", value: transaction.externalId }] : []),
+        ...(transaction.externalId ? [{ label: "Payment ID", value: transaction.externalId }] : []),
       ]
     : [];
 

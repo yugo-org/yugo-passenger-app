@@ -3,8 +3,12 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo } from "react";
 import { MaterialIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import { ScreenContainer } from "@/components/screen-container";
 import { LiveBusesMap } from "@/components/live-buses-map";
+import { Button } from "@/components/ui/button";
+import { showAlert } from "@/lib/alert";
 import { useColors } from "@/hooks/use-colors";
 import { useTripDetail } from "@/hooks/queries/use-trips";
 import { useRouteDetail } from "@/hooks/queries/use-routes";
@@ -56,13 +60,37 @@ export default function TripDetailScreen() {
     trip && trip.baseFare != null && trip.discountedFare != null && trip.discountedFare < trip.baseFare;
   const meta = trip ? STATUS_META[trip.status] : null;
 
+  // No vehicle registration number in the API — an id fragment means nothing to a rider.
   const tags = trip
-    ? [
-        trip.routeCode ? `Route ${trip.routeCode}` : null,
-        trip.fareMode,
-        trip.vehicleId ? `Bus ${trip.vehicleId.slice(0, 6)}` : null,
-      ].filter((t): t is string => Boolean(t))
+    ? [trip.routeCode ? `Route ${trip.routeCode}` : null, trip.fareMode].filter(
+        (t): t is string => Boolean(t),
+      )
     : [];
+
+  /** A rider needs a record of what they were charged — expense claims, disputes. */
+  const saveReceipt = async () => {
+    if (!trip) return;
+    const html = `
+      <html><body style="font-family:-apple-system,Helvetica,sans-serif;padding:40px">
+        <h2 style="margin:0 0 4px">Yugo trip receipt</h2>
+        <p style="color:#666;margin:0 0 24px">${formatDate(trip.startedAt)}</p>
+        <h1 style="margin:0 0 24px">${trip.currency} ${Number(fare ?? 0).toFixed(2)}</h1>
+        <table style="border-collapse:collapse;font-size:14px">
+          <tr><td style="color:#666;padding:6px 24px 6px 0">Route</td><td>${[trip.routeCode, trip.routeName].filter(Boolean).join(" · ") || "—"}</td></tr>
+          <tr><td style="color:#666;padding:6px 24px 6px 0">Boarded</td><td>${trip.startStop?.name ?? "Not recorded"} at ${formatTime(trip.startedAt)}</td></tr>
+          <tr><td style="color:#666;padding:6px 24px 6px 0">Alighted</td><td>${trip.endStop?.name ?? "Not recorded"} at ${formatTime(trip.completedAt)}</td></tr>
+          <tr><td style="color:#666;padding:6px 24px 6px 0">Duration</td><td>${formatDuration(trip.startedAt, trip.completedAt)}</td></tr>
+          <tr><td style="color:#666;padding:6px 24px 6px 0">Fare charged</td><td>${trip.currency} ${Number(fare ?? 0).toFixed(2)}</td></tr>
+        </table>
+        <p style="color:#999;font-size:12px;margin-top:32px">Trip ${trip.tripId}</p>
+      </body></html>`;
+    try {
+      const { uri } = await Print.printToFileAsync({ html });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri);
+    } catch {
+      showAlert("Could not save", "Try again.");
+    }
+  };
 
   const styles = StyleSheet.create({
     header: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 16, paddingHorizontal: 16 },
@@ -138,6 +166,7 @@ export default function TripDetailScreen() {
       borderWidth: 1,
       borderColor: colors.border,
     },
+    receiptRow: { marginHorizontal: 16, marginBottom: 16 },
     tagsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginHorizontal: 16 },
     tag: {
       paddingVertical: 6,
@@ -252,6 +281,14 @@ export default function TripDetailScreen() {
                 <Text style={styles.statLabel}>Completed</Text>
               </View>
             </View>
+
+            {trip.status === "COMPLETED" && (
+              <View style={styles.receiptRow}>
+                <Button onPress={() => void saveReceipt()} variant="secondary" fullWidth>
+                  Save receipt
+                </Button>
+              </View>
+            )}
 
             {tags.length > 0 && (
               <View style={styles.tagsRow}>
