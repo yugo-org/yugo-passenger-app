@@ -12,7 +12,9 @@
     "lint": "expo lint",
     "format": "prettier --write .",
     "test": "vitest run --passWithNoTests",
-    "qr": "node scripts/generate_qr.mjs"
+    "qr": "node scripts/generate_qr.mjs",
+    "go": "expo start --go --tunnel",
+    "go:lan": "expo start --go"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
