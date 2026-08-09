@@ -40,7 +40,7 @@ export default function TapScreen() {
   const { width } = useWindowDimensions();
   const user = useAuthStore((state) => state.user);
   const wallet = useWalletBalance();
-  const { activeTrip, isLoading: tripLoading } = useActiveTrip({ poll: true });
+  const { activeTrip, isLoading: tripLoading } = useActiveTrip({ poll: true, intervalMs: 3000 });
 
   // Full detail (route + board stop) for the active trip, for a richer on-trip view.
   const tripDetail = useQuery({
@@ -70,17 +70,6 @@ export default function TapScreen() {
 
   // The conductor's scan is what changes the trip state, so that transition is the only
   // signal the passenger's phone gets that its code was used.
-  useEffect(() => {
-    const current = activeTrip?.tripId ?? null;
-    const previous = prevTripId.current;
-    if (previous !== current) {
-      // Boarding swaps the whole screen to the on-trip view, so the only transition that
-      // lands back here with a spent code is the conductor scanning them off the bus.
-      if (!current && previous) setConsumed(true);
-      prevTripId.current = current;
-    }
-  }, [activeTrip?.tripId]);
-
   const regenerate = useCallback(async () => {
     if (!user) return;
     setConsumed(false);
@@ -120,6 +109,22 @@ export default function TapScreen() {
   const isSmallScreen = width < 480;
   const horizontalPadding = isSmallScreen ? 16 : 24;
   const qrSize = Math.min(220, width - 120);
+
+  // A code is single use: the server burns its nonce on the first scan. The trip changing
+  // is proof the conductor just used the one on screen, so fetch another immediately —
+  // otherwise the passenger shows a spent code at tap-out and is told it is already used.
+  useEffect(() => {
+    const current = activeTrip?.tripId ?? null;
+    const previous = prevTripId.current;
+    if (previous === current) return;
+    prevTripId.current = current;
+    if (previous === null && current === null) return;
+
+    // A travel ticket stays valid until its value runs out, so it is not replaced.
+    if (offlineTicket) return;
+    if (!current && previous) setConsumed(true);
+    void regenerate();
+  }, [activeTrip?.tripId, offlineTicket, regenerate]);
 
   // The same token goes out over both channels: shown as a QR and presented over NFC.
   // Whichever the conductor uses, the server sees one signed, single-use credential.

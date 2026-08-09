@@ -23,11 +23,14 @@ export function useTripDetail(tripId: string | null) {
  * conductor device scanning the passenger's QR, so the app discovers an
  * active trip by polling its own STARTED trips.
  */
-export function useActiveTrip(options?: { poll?: boolean }) {
+export function useActiveTrip(options?: { poll?: boolean; intervalMs?: number }) {
   const query = useQuery({
     queryKey: queryKeys.activeTrip,
     queryFn: () => tripService.getTrips({ status: "STARTED", size: 1 }),
-    refetchInterval: options?.poll ? 10_000 : false,
+    // The tap screen passes a shorter interval: this poll is how the phone learns its code
+    // was just scanned, and every second of delay is a second the passenger could show a
+    // code the server has already spent.
+    refetchInterval: options?.poll ? (options.intervalMs ?? 10_000) : false,
   });
   return { ...query, activeTrip: query.data?.content[0] ?? null };
 }

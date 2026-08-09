@@ -4,7 +4,7 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
-    "dev": "expo start --port 5173",
+    "dev": "expo start --go --tunnel",
     "web": "expo start --web --port 5173",
     "android": "expo run:android",
     "ios": "expo run:ios",
@@ -14,7 +14,8 @@
     "test": "vitest run --passWithNoTests",
     "qr": "node scripts/generate_qr.mjs",
     "go": "expo start --go --tunnel",
-    "go:lan": "expo start --go"
+    "go:lan": "expo start --go",
+    "dev:lan": "expo start --go"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -65,6 +66,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@expo/ngrok": "^4.1.0",
     "@types/node": "^22.19.3",
     "@types/qrcode": "^1.5.6",
     "@types/react": "~19.1.17",
