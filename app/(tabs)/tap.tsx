@@ -382,7 +382,11 @@ export default function TapScreen() {
             </View>
           ) : (
             <>
-              <Text style={styles.title}>Show this code to the conductor</Text>
+              <Text style={styles.title}>
+                {nfcState === "ready"
+                  ? "Tap or show this code to the conductor"
+                  : "Show this code to the conductor"}
+              </Text>
               <View style={styles.qrCard}>
                 {generating || tripLoading ? (
                   <View style={styles.qrExpired}>
@@ -417,8 +421,8 @@ export default function TapScreen() {
                   />
                   <Text style={styles.nfcHintText}>
                     {nfcState === "ready"
-                      ? "Ready to tap — hold your phone to the reader, or show this code"
-                      : "Turn on NFC to tap, or just show this code"}
+                      ? "Hold your phone near the conductor's"
+                      : "Turn on NFC to tap instead"}
                   </Text>
                 </View>
               )}
