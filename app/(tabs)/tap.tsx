@@ -59,7 +59,7 @@ export default function TapScreen() {
   // happens the code on screen is dead, so a live countdown next to it is a lie.
   const [consumed, setConsumed] = useState(false);
   // True once the phone is presenting the token over NFC, so the screen can say "tap or scan".
-  const [nfcLive, setNfcLive] = useState(false);
+  const [nfcState, setNfcState] = useState<hce.NfcState>("unsupported");
   const prevTripId = useRef<string | null>(null);
 
   // Single 1s tick drives both the QR countdown and the ride timer.
@@ -128,13 +128,12 @@ export default function TapScreen() {
     if (!hce.HCE_SUPPORTED) return;
     const usable = token != null && expiresAt > now && !consumed;
     if (!usable) {
-      setNfcLive(false);
       void hce.stopPresenting();
       return;
     }
     let cancelled = false;
-    void hce.presentToken(token).then((live) => {
-      if (!cancelled) setNfcLive(live);
+    void hce.presentToken(token).then((state) => {
+      if (!cancelled) setNfcState(state);
     });
     return () => {
       cancelled = true;
@@ -404,10 +403,23 @@ export default function TapScreen() {
                   </View>
                 )}
               </View>
-              {nfcLive && !consumed && (
+              {/*
+                Always say something on an NFC-capable phone. Showing the hint only on
+                success meant a passenger with NFC switched off saw nothing at all and had
+                no idea tapping was even an option.
+              */}
+              {hce.HCE_SUPPORTED && !consumed && (
                 <View style={styles.nfcHint}>
-                  <MaterialIcons name="contactless" size={16} color={colors.primary} />
-                  <Text style={styles.nfcHintText}>Hold your phone to the reader, or show this code</Text>
+                  <MaterialIcons
+                    name={nfcState === "ready" ? "contactless" : "info-outline"}
+                    size={16}
+                    color={nfcState === "ready" ? colors.success : colors.muted}
+                  />
+                  <Text style={styles.nfcHintText}>
+                    {nfcState === "ready"
+                      ? "Ready to tap — hold your phone to the reader, or show this code"
+                      : "Turn on NFC to tap, or just show this code"}
+                  </Text>
                 </View>
               )}
               {offlineTicket ? (

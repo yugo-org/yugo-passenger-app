@@ -34,16 +34,20 @@ async function getSession(): Promise<Session | null> {
   }
 }
 
+/** Why the phone is or is not presenting: drives what the tap screen tells the passenger. */
+export type NfcState = "ready" | "off" | "unsupported";
+
 /**
  * Present `token` to any reader that taps this phone, replacing whatever was presented
  * before. Safe to call repeatedly — the app re-presents on every token rotation.
  *
- * Returns true when the tag is live, so the screen can tell the passenger whether to
- * tap or to show the QR instead.
+ * Returns the state rather than a bare boolean, because "this phone has no NFC" and "NFC
+ * is switched off" need different advice and both used to look like silence.
  */
-export async function presentToken(token: string): Promise<boolean> {
+export async function presentToken(token: string): Promise<NfcState> {
+  if (!HCE_SUPPORTED) return "unsupported";
   const s = await getSession();
-  if (!s || !mod) return false;
+  if (!s || !mod) return "unsupported";
   try {
     const tag = new mod.NFCTagType4({
       type: mod.NFCTagType4NDEFContentType.Text,
@@ -54,9 +58,10 @@ export async function presentToken(token: string): Promise<boolean> {
     });
     await s.setApplication(tag);
     await s.setEnabled(true);
-    return true;
+    return "ready";
   } catch {
-    return false;
+    // Hardware present but the OS refused — almost always NFC switched off in settings.
+    return "off";
   }
 }
 
