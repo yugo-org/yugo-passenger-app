@@ -50,6 +50,27 @@ function errorMessage(error: unknown): string {
   return "Something went wrong";
 }
 
+/**
+ * How the arrival estimate was produced, in words a passenger can act on.
+ *
+ * The API returns the tier name — LIVE, HISTORICAL, DEFAULT and so on. "DEFAULT" reads as
+ * a fault rather than what it is: a distance-based estimate used when no bus is reporting
+ * on that segment and no measured history exists for it.
+ */
+function estimateSource(tier: string | null | undefined): string {
+  switch (tier) {
+    case "ML":
+    case "LIVE":
+      return "Live estimate";
+    case "HISTORICAL":
+      return "From past trips";
+    case "STATIC":
+      return "Measured time";
+    default:
+      return "Estimated";
+  }
+}
+
 export default function RouteScreen() {
   const colors = useColors();
   const { data: stopsPage, isLoading: stopsLoading } = useStops();
@@ -535,7 +556,7 @@ export default function RouteScreen() {
                 {journey.totalWalkMeters > 0 && (
                   <Text style={styles.badge}>{Math.round(journey.totalWalkMeters)}m walk</Text>
                 )}
-                <Text style={styles.confidenceBadge}>{journey.confidence}</Text>
+                <Text style={styles.confidenceBadge}>{estimateSource(journey.confidence)}</Text>
               </View>
             </View>
             {journey.legs.map((leg, index) =>
