@@ -8,6 +8,8 @@ The passenger app for Yugo: pay the bus fare by QR or NFC and see where the bus 
 ![NativeWind](https://img.shields.io/badge/NativeWind-4-06B6D4?logo=tailwindcss&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
+[Yugo overview](https://github.com/yugo-org) · [Architecture](https://github.com/yugo-org#architecture) · [Run the platform](https://github.com/yugo-org/yugo-infra)
+
 ## What it does
 
 A React Native (Expo) app for riders of Yugo, a public transit fare and tracking platform for Kathmandu. It talks to the Yugo microservices through the [API gateway](https://github.com/yugo-org/yugo-gateway). Conductors read the passenger's code with [yugo-ops-mobile](https://github.com/yugo-org/yugo-ops-mobile).
