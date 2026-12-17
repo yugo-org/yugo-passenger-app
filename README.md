@@ -1,65 +1,96 @@
-# Yugo Passenger App
+# yugo-passenger-app
 
-React Native (Expo) app for passengers of the Yugo bus transit system (Kathmandu). Talks to the Yugo Spring microservices through the API gateway (`https://api.yugoo.online`).
+The passenger app for Yugo: pay the bus fare by QR or NFC and see where the bus is.
+
+![Expo](https://img.shields.io/badge/Expo-54-000020?logo=expo&logoColor=white)
+![React Native](https://img.shields.io/badge/React%20Native-0.81-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
+![NativeWind](https://img.shields.io/badge/NativeWind-4-06B6D4?logo=tailwindcss&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
+
+## What it does
+
+A React Native (Expo) app for riders of Yugo, a public transit fare and tracking platform for Kathmandu. It talks to the Yugo microservices through the [API gateway](https://github.com/yugo-org/yugo-gateway). Conductors read the passenger's code with [yugo-ops-mobile](https://github.com/yugo-org/yugo-ops-mobile).
+
+```mermaid
+flowchart LR
+  P[Passenger app] -->|HTTPS / JWT| G[API gateway]
+  G --> S[auth, wallet, trip, route,<br/>routing, token, tracking]
+  P -->|QR or NFC token| C[Operator app]
+  C --> G
+```
+
+## Features
+
+- Phone and password login, OTP signup and password reset
+- Wallet balance, transaction history and Khalti top-up
+- Boarding by QR code, or by NFC card emulation on Android
+- Offline travel tickets backed by a wallet hold
+- Trip history and active-trip status
+- Journey planner with place search and nearby stops
+- Live bus map
+- KYC document upload for discounted fare types
+- Mock mode that runs without a backend
+
+## Tech stack
+
+Expo Router, React Query, Zustand, axios, NativeWind, `react-native-maps`, `react-native-hce`, Vitest.
 
 ## Getting started
 
+Prerequisites: Node.js, pnpm 9. NFC card emulation needs an Android development build (`pnpm android`); Expo Go does not include the native module.
+
 ```bash
 pnpm install
-cp .env.example .env   # adjust EXPO_PUBLIC_API_BASE_URL if needed
-pnpm dev               # expo start
+cp .env.example .env
+pnpm dev
 ```
 
-Set `EXPO_PUBLIC_USE_MOCKS=true` in `.env` to run the app against local mock data with no backend.
-
-## Structure
-
-```
-app/                    # expo-router routes (screens stay thin — data comes from hooks)
-  (tabs)/               # home, route planner, tap, trips, wallet
-  login.tsx, signup.tsx
-components/             # shared presentational components (+ ui/ primitives)
-config/env.ts           # all EXPO_PUBLIC_* env access — nothing else reads process.env
-constants/              # app-level constants
-hooks/
-  queries/              # React Query hooks per domain (wallet, trips, routes, journey, tracking)
-lib/
-  api/
-    client.ts           # axios instance: bearer auth, 401→refresh→retry, error normalization
-    types.ts            # DTOs mirroring backend JSON exactly
-    mocks.ts            # mock data (EXPO_PUBLIC_USE_MOCKS=true)
-    services/           # one typed module per backend service
-  auth/auth-provider.tsx# session restore + route guarding
-  stores/               # zustand: auth session, active-trip session
-  storage/              # SecureStore (native) / AsyncStorage (web) wrapper
-  query-client.ts       # React Query defaults + centralized query keys
-```
-
-## Conventions
-
-- **Screens never call axios directly.** Screen → hook (`hooks/queries`) → service (`lib/api/services`) → `apiClient`.
-- **DTO types in `lib/api/types.ts` mirror the backend field-for-field.** UI-friendly shapes are derived in hooks/components.
-- **Auth**: JWT access token in SecureStore; refresh token sent explicitly (RN doesn't persist the backend's HttpOnly cookie). 401s trigger a single shared refresh, then retry; unrecoverable 401 logs out via `AuthProvider`.
-- **Top-ups are idempotent**: `POST /wallets/topup` always sends an `Idempotency-Key` header; Khalti `paymentUrl` opens in the in-app browser.
-- Query keys live in `lib/query-client.ts` — never inline string arrays.
-
-## Backend endpoints used
-
-| Domain | Endpoints |
+| Variable | Description |
 |---|---|
-| Auth | `POST /api/v1/auth/{login,register,refresh,logout}`, `GET /api/v1/auth/me`, OTP + password reset |
-| Wallet | `GET /api/v1/wallets/balance`, `GET /api/v1/wallets/transactions/user`, `POST /api/v1/wallets/topup` |
-| Trips | `POST /api/v1/trips/start`, `POST /api/v1/trips/{id}/end`, `GET /api/v1/trips`, `GET /api/v1/trips/{id}` |
-| Routes | `GET /api/v1/routes`, `GET /api/v1/routes/{id}/stops`, `GET /api/v1/stops`, `GET /api/v1/fares/calculate` |
-| Journey | `POST /api/v1/routing/journeys` |
-| Tracking | `GET /api/v1/tracking/buses/{routeId}/positions` |
-| Tokens | `POST /api/token/qr/generate` |
+| `EXPO_PUBLIC_API_BASE_URL` | `<gateway-base-url>`, no trailing slash |
+| `EXPO_PUBLIC_USE_MOCKS` | `true` to use local mock data |
+| `EXPO_PUBLIC_API_TIMEOUT_MS` | Optional request timeout (default `30000`) |
 
-## Scripts
-
-| Command | What |
+| Command | Does |
 |---|---|
-| `pnpm dev` | Start Expo dev server |
-| `pnpm check` | TypeScript typecheck |
+| `pnpm dev` | Expo dev server (Expo Go, tunnel) |
+| `pnpm dev:lan` | Expo dev server over LAN |
+| `pnpm android` / `pnpm ios` | Native build and run |
+| `pnpm web` | Web build on port 5173 |
+| `pnpm check` | Type check |
 | `pnpm lint` | ESLint |
-| `pnpm test` | Vitest |
+
+## API usage
+
+| Area | Endpoints |
+|---|---|
+| Auth | `/api/v1/auth/*`, `PATCH /api/v1/users/{id}` |
+| Wallet | `/api/v1/wallets/*`, `/api/v1/wallet/holds` |
+| Trips | `/api/v1/trips` |
+| Routes and fares | `/api/v1/routes`, `/api/v1/stops`, `/api/v1/fares/calculate` |
+| Journey and places | `POST /api/v1/routing/journeys`, `/api/v1/places/*` |
+| Tracking | `/api/v1/tracking/*` |
+| Tokens | `POST /api/token/qr/generate` |
+| Verification | `/api/v1/documents/upload`, `/api/v1/verification/*` |
+
+## Project layout
+
+```
+app/           expo-router screens
+components/    shared UI
+config/env.ts  environment variables
+hooks/queries/ React Query hooks per domain
+lib/api/       axios client, DTO types, one service per domain
+lib/nfc/       host card emulation
+lib/stores/    Zustand stores
+plugins/       Expo config plugin for HCE
+```
+
+## Part of Yugo
+
+[github.com/yugo-org](https://github.com/yugo-org)
+
+## License
+
+[MIT](LICENSE)
